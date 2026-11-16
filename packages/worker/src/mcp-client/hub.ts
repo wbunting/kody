@@ -48,6 +48,11 @@ import {
 	reconnectMcpServerOptions,
 } from './reconnect.ts'
 import { sanitizeStoredMcpSessions } from './restore.ts'
+import {
+	isMcpOAuthStoredStateRedeemable,
+	mcpOAuthStateStorageKey,
+	readMcpOAuthAuthUrlStateNonce,
+} from './oauth-auth-url-freshness.ts'
 import { withStaticTransportHeaders } from './transport-headers.ts'
 import { clearLiveMcpTransportSession } from './transport-session.ts'
 import {
@@ -111,6 +116,11 @@ class McpClientHubBase extends DurableObject<Env> {
 	private readonly lastDiscoverErrors = new Map<string, McpServerLastError>()
 	private readonly tokenPresence = new Map<string, McpOAuthTokenPresence>()
 	private readonly connectLocks = new Map<string, Promise<void>>()
+	/**
+	 * Stored auth URLs whose OAuth `state` has expired (or is about to). Keyed
+	 * by URL, not server id, so a freshly minted URL is never hidden.
+	 */
+	private readonly expiredAuthUrls = new Set<string>()
 
 	constructor(state: DurableObjectState, env: Env) {
 		super(state, env)
@@ -234,7 +244,10 @@ class McpClientHubBase extends DurableObject<Env> {
 			name: row.name,
 			url: row.server_url,
 			state,
-			authUrl: row.auth_url,
+			authUrl:
+				row.auth_url && !this.expiredAuthUrls.has(row.auth_url)
+					? row.auth_url
+					: null,
 			error,
 			lastError,
 			hasRefreshToken: this.tokenPresence.get(row.id)?.hasRefreshToken ?? false,
@@ -1213,6 +1226,28 @@ class McpClientHubBase extends DurableObject<Env> {
 		})
 	}
 
+	/**
+	 * Re-check stored auth URLs against their Agents SDK state records so an
+	 * `authenticating` server does not keep offering a link whose state the
+	 * callback will reject as expired. The UI then asks for Reconnect, which
+	 * mints a fresh URL.
+	 */
+	private async markExpiredAuthUrls() {
+		const now = Date.now()
+		for (const row of this.manager.listServers()) {
+			const authUrl = row.auth_url
+			if (!authUrl || this.expiredAuthUrls.has(authUrl)) continue
+			const nonce = readMcpOAuthAuthUrlStateNonce(authUrl, row.id)
+			if (!nonce) continue
+			const stored = await this.ctx.storage.get(
+				mcpOAuthStateStorageKey(row.id, nonce),
+			)
+			if (!isMcpOAuthStoredStateRedeemable(stored, now)) {
+				this.expiredAuthUrls.add(authUrl)
+			}
+		}
+	}
+
 	private listServerCards(): Array<McpServerSnapshot> {
 		return this.manager
 			.listServers()
@@ -1229,6 +1264,7 @@ class McpClientHubBase extends DurableObject<Env> {
 			})
 			await this.finishConnectResult(row.id, beforeTokens)
 		}
+		await this.markExpiredAuthUrls()
 		return this.listServerCards()
 	}
 
@@ -1251,6 +1287,7 @@ class McpClientHubBase extends DurableObject<Env> {
 			const beforeTokens = await this.readTokenPresence(row.id)
 			await this.finishConnectResult(row.id, beforeTokens)
 		}
+		await this.markExpiredAuthUrls()
 		return {
 			servers: this.listServerCards(),
 		}
