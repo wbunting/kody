@@ -1,4 +1,4 @@
-import { type McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
+import type { McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
 
 type PolicyRow = {
 	client_id: string

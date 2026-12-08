@@ -3,7 +3,8 @@ import {
 	type McpClientAccessPolicy,
 } from '@kody-internal/shared/mcp-client-access.ts'
 import type { OwnerId } from '@kody-internal/shared/owner-person-ids.ts'
-import { type McpClientAccessOptions } from '#universal/loader-data.ts'
+import type { McpClientAccessOptions } from '#universal/loader-data.ts'
+import { reportHandledError } from '#worker/outbound/typed-failure.ts'
 import { capabilityDomainNames } from '#mcp/capabilities/domain-metadata.ts'
 import { listUserSecretsForSearch } from '#mcp/secrets/service.ts'
 import { listSecretProviderBindings } from '#mcp/secrets/secret-providers/repo.ts'
@@ -56,9 +57,15 @@ export async function loadMcpClientAccessOptions(input: {
 			listJoinedIntegrations({ env: input.env, userId: input.ownerId }),
 			listSecretProviderBindings(input.env.APP_DB, {
 				userId: input.ownerId,
-			}).catch(() => []),
+			}).catch((error: unknown) => {
+				reportHandledError('mcp-client-access-list-secret-providers', error)
+				return []
+			}),
 			listMcpServerSettings({ env: input.env, userId: input.ownerId }).catch(
-				() => [],
+				(error: unknown) => {
+					reportHandledError('mcp-client-access-list-mcp-servers', error)
+					return []
+				},
 			),
 		])
 	const domains = Object.entries(builtinDomainDescriptions)

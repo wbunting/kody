@@ -1809,8 +1809,6 @@ export type AssertWithinEntitlementInput = {
 	now?: Date
 }
 
-export { isExecuteCallLimitDisabled }
-
 /**
  * Self-hosted fork: resources whose plan ceilings are not enforced. Creates
  * are never denied, and the resources are left off usage/warning surfaces.
@@ -1977,10 +1975,14 @@ export async function readExecuteUniqueWorkerUsage(input: {
 		}),
 		resource,
 	})
-	const limit = isExecuteCallLimitDisabled(input.env as { EXECUTE_CALL_LIMIT?: string })
+	const limit = isExecuteCallLimitDisabled(
+		input.env as { EXECUTE_CALL_LIMIT?: string },
+	)
 		? unlimitedPlanCeiling
 		: resolveEntitlementLimit(entitlement, resource, now)
-	const weekLimit = isExecuteCallLimitDisabled(input.env as { EXECUTE_CALL_LIMIT?: string })
+	const weekLimit = isExecuteCallLimitDisabled(
+		input.env as { EXECUTE_CALL_LIMIT?: string },
+	)
 		? null
 		: resolveWeeklyEntitlementLimit(entitlement, resource, now)
 	const [used, weekUsed] = await Promise.all([

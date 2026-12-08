@@ -1,8 +1,8 @@
-import { type IncomingMessage, type ServerResponse } from 'node:http'
-import { type Plugin } from 'vite'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Plugin } from 'vite'
 
 export const devCimdProxyPath = '/__kody-dev/cimd'
-export const devCimdProxyTokenHeader = 'x-kody-dev-cimd-token'
+const devCimdProxyTokenHeader = 'x-kody-dev-cimd-token'
 
 const maxDocumentBytes = 5 * 1024
 const fetchTimeoutMs = 10_000

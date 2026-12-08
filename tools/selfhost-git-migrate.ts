@@ -16,6 +16,8 @@
  *     --snapshots <export.json> [--state .wrangler/state/v3] [--apply]
  *
  * Without --apply it only prints the plan.
+ * Permanent: retained as a self-hosted recovery/migration utility for older
+ * mock-snapshot installs.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'

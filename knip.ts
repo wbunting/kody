@@ -34,6 +34,9 @@ export default defineConfig({
 				'tools/run-tsc.ts',
 				'tools/run-unit-test-shards.ts',
 				'tools/run-workers-tests.ts',
+				// Self-hosted git server and one-time snapshot migration CLI.
+				'tools/selfhost-git-server.ts',
+				'tools/selfhost-git-migrate.ts',
 				'tools/files-spike/browser.ts',
 				'tools/files-spike/worker.ts',
 				'tools/files-spike/vitest.config.ts',

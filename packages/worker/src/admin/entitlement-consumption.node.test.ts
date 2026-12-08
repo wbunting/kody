@@ -66,13 +66,14 @@ test('readAdminEntitlementConsumption scores inbound receives against an optiona
 	const receives = consumption.find(
 		(item) => item.resource === 'email_receives_per_day',
 	)
-	const packages = consumption.find(
-		(item) => item.resource === 'saved_packages',
-	)
+	const jobs = consumption.find((item) => item.resource === 'scheduled_jobs')
 	expect(receives).toMatchObject({
 		current: 10,
 		limit: 10,
 		overEightyPercent: true,
 	})
-	expect(packages?.limit).toBe(200)
+	expect(jobs?.limit).toBeGreaterThan(5)
+	expect(
+		consumption.find((item) => item.resource === 'saved_packages'),
+	).toBeUndefined()
 })

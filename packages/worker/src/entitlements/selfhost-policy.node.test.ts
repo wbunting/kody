@@ -9,7 +9,10 @@ import {
 } from './selfhost-policy.ts'
 import { unenforcedEntitlementResources } from './service.ts'
 
-const mutableWorkerEnv = workerEnv as Record<string, string | undefined>
+const mutableWorkerEnv = workerEnv as unknown as Record<
+	string,
+	string | undefined
+>
 
 afterEach(() => {
 	delete mutableWorkerEnv.PLAN_LIMITS

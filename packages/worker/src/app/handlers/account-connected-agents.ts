@@ -18,6 +18,7 @@ import type {
 } from '#worker/oauth-grants.ts'
 import { resolveOAuthHelpers } from '#worker/oauth-helpers.ts'
 import { buildMcpServerUrl } from '#worker/onboarding-prompts.ts'
+import { reportHandledError } from '#worker/outbound/typed-failure.ts'
 import type { McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
 import {
 	loadMcpClientAccessOptions,
@@ -92,11 +93,17 @@ export async function loadAccountConnectedAgentsData(input: {
 		loadMcpClientAccessPoliciesByClientId({
 			env: input.env,
 			userId: input.user.mcpUser.userId,
-		}).catch(() => new Map<string, McpClientAccessPolicy>()),
+		}).catch((error: unknown) => {
+			reportHandledError('account-connected-agents-load-access-policies', error)
+			return new Map<string, McpClientAccessPolicy>()
+		}),
 		loadMcpClientAccessOptions({
 			env: input.env,
 			ownerId: orgId,
-		}).catch(() => undefined),
+		}).catch((error: unknown) => {
+			reportHandledError('account-connected-agents-load-access-options', error)
+			return undefined
+		}),
 	])
 
 	return {
@@ -170,7 +177,9 @@ export async function revokeAccountConnectedAgent({
 				clientId: clientId.trim(),
 			}),
 		)
-		.catch(() => undefined)
+		.catch((error: unknown) => {
+			reportHandledError('account-connected-agents-delete-access-policy', error)
+		})
 
 	deferAuditEvent({
 		db: auditDatabaseFromEnv(env),

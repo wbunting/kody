@@ -150,11 +150,16 @@ test('loadAdminOrgUsageData scores inboundReceive against base plan under Pro ov
 	const receives = usage?.entitlementConsumption.find(
 		(item) => item.resource === 'email_receives_per_day',
 	)
-	const packages = usage?.entitlementConsumption.find(
-		(item) => item.resource === 'saved_packages',
+	const jobs = usage?.entitlementConsumption.find(
+		(item) => item.resource === 'scheduled_jobs',
 	)
 	expect(receives?.limit).toBe(10)
-	expect(packages?.limit).toBe(200)
+	expect(jobs?.limit).toBeGreaterThan(5)
+	expect(
+		usage?.entitlementConsumption.find(
+			(item) => item.resource === 'saved_packages',
+		),
+	).toBeUndefined()
 })
 
 test('loadAdminOrgUsageData keeps unit list MRR for retired prices (seat-sync skips them)', async () => {

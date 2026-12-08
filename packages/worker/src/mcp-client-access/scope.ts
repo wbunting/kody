@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type McpCallerContext } from '@kody-internal/shared/chat.ts'
-import { type McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
+import type { McpCallerContext } from '@kody-internal/shared/chat.ts'
+import type { McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
 
 /**
  * Ambient per-OAuth-client policy for host-side work started by one MCP tool

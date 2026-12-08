@@ -1,5 +1,5 @@
-import { type McpCallerContext } from '@kody-internal/shared/chat.ts'
-import { type McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
+import type { McpCallerContext } from '@kody-internal/shared/chat.ts'
+import type { McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
 import { getMcpClientAccessPolicy } from './repo.ts'
 import { runWithMcpClientAccess } from './scope.ts'
 
@@ -37,11 +37,12 @@ export async function loadMcpClientAccess(
 }
 
 /**
- * Re-read the stamped client's policy for long-lived MCP sessions. The legacy
+ * Re-read the stamped client's policy for long-lived MCP sessions. The
  * Durable Object lane keeps the props from session start, so search/execute
  * refresh here to apply edits made after the session began.
+ * Permanent: sessionful MCP connections hold initial props across requests.
  */
-export async function refreshCallerContextClientAccess(
+async function refreshCallerContextClientAccess(
 	env: Pick<Env, 'APP_DB'>,
 	callerContext: McpCallerContext,
 ): Promise<McpCallerContext> {

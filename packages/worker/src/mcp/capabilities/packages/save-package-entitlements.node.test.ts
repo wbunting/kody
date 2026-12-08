@@ -11,10 +11,7 @@ import type * as sourceSyncModule from '#worker/repo/source-sync.ts'
 import { McpCallerError } from '#mcp/caller-error.ts'
 import { publishComputeLimitMessage } from '#worker/repo/isolated-runner-limit-message.ts'
 import { filterUserCodeErrorSentryEvent } from '#worker/sentry-options.ts'
-import {
-	isEntitlementLimitError,
-	JobIntervalFloorError,
-} from '#worker/entitlements/errors.ts'
+import { JobIntervalFloorError } from '#worker/entitlements/errors.ts'
 import { planLimits } from '#universal/plans.ts'
 import { maxRepoSourceFileBytes } from '#worker/repo/large-file-policy.ts'
 import { PackageMergeRequestReadyError } from '#worker/repo/source-sync.ts'

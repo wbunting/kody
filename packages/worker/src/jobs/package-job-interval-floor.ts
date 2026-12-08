@@ -6,10 +6,10 @@ import {
 import { getCachedUserEntitlement } from '#worker/entitlements/service.ts'
 import type { AuthoredPackageJson } from '#worker/package-registry/types.ts'
 import { resolveDeploymentPlanLimits as resolvePlanLimits } from '#worker/entitlements/selfhost-policy.ts'
-import {
-	type CreditWalletState,
-	type EntitlementLadder,
-	type PlanName,
+import type {
+	CreditWalletState,
+	EntitlementLadder,
+	PlanName,
 } from '#universal/plans.ts'
 import { jobsData } from './jobs-data.ts'
 import {

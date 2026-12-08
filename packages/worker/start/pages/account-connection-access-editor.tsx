@@ -12,6 +12,7 @@ import {
 	typography,
 } from '#universal/styles/tokens.ts'
 import { Button } from '../components/button.tsx'
+import { Checkbox, Radio } from '../components/choice-controls.tsx'
 
 /**
  * Per-connection access editor (self-host fork). One OAuth client = one agent
@@ -96,8 +97,7 @@ export function ConnectionAccessEditor({
 			<div css={{ display: 'flex', gap: spacing.md, flexWrap: 'wrap' }}>
 				{(['all', 'allowlist'] as const).map((mode) => (
 					<label key={mode} css={inlineLabelCss}>
-						<input
-							type="radio"
+						<Radio
 							name={`${input.name}-${clientId}`}
 							data-testid={`access-${input.name}-${mode}`}
 							checked={draft[input.key] === mode}
@@ -130,8 +130,7 @@ export function ConnectionAccessEditor({
 			<div css={checkGridCss} data-testid={input.testId}>
 				{input.items.map((item) => (
 					<label key={item.value} css={inlineLabelCss}>
-						<input
-							type="checkbox"
+						<Checkbox
 							value={item.value}
 							checked={item.locked || input.selected.includes(item.value)}
 							disabled={saving || item.locked}

@@ -1,4 +1,5 @@
 import { oauthPaths } from '#universal/oauth-paths.ts'
+import { reportHandledError } from '#worker/outbound/typed-failure.ts'
 
 /**
  * Local-dev / self-host only: seed `@cloudflare/workers-oauth-provider`'s CIMD
@@ -13,7 +14,7 @@ import { oauthPaths } from '#universal/oauth-paths.ts'
  */
 
 // Must match CIMD_CACHE_NAME in @cloudflare/workers-oauth-provider.
-export const cimdCacheName = 'workers-oauth-provider:cimd:v1'
+const cimdCacheName = 'workers-oauth-provider:cimd:v1'
 const seededCacheTtlSeconds = 60 * 60
 const devCimdProxyTokenHeader = 'x-kody-dev-cimd-token'
 
@@ -48,7 +49,10 @@ async function readCimdClientId(request: Request, url: URL) {
 	const form = await request
 		.clone()
 		.formData()
-		.catch(() => null)
+		.catch((error: unknown) => {
+			reportHandledError('dev-cimd-prefetch-form-data', error)
+			return null
+		})
 	const fromBody = form?.get('client_id')
 	return typeof fromBody === 'string' ? fromBody.trim() : null
 }

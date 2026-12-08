@@ -467,10 +467,11 @@ test('waiting onboarding checklist reuses first-use probes and falls back to its
 	expect(signals.onboardingRemaining).not.toContain('give-access')
 	expect(signals.onboardingRemaining).not.toContain('install-starter')
 	expect(mockModule.listMemoriesByUserId).toHaveBeenCalledTimes(1)
-	// Only the entitlement-caps snapshot counts saved packages.
+	// Self-hosted fork: saved_packages is omitted from the entitlement-caps
+	// snapshot, so waiting signals do not query saved_packages at all.
 	expect(
 		queries.filter((query) => query.includes('from saved_packages')),
-	).toHaveLength(1)
+	).toHaveLength(0)
 	expect(
 		queries.filter(
 			(query) =>

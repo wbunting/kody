@@ -13,7 +13,7 @@ import {
 	callerCanAccessCapability,
 	assertCallerCanAccessCapability,
 } from '#mcp/capabilities/access-control.ts'
-import { type Capability } from '#mcp/capabilities/types.ts'
+import type { Capability } from '#mcp/capabilities/types.ts'
 import { createStableDynamicWorkerId } from '#mcp/dynamic-worker-id.ts'
 import {
 	assertMcpClientCanUsePackage,
@@ -49,6 +49,9 @@ function capabilityInDomain(domain: string): Capability {
 		readOnly: true,
 		idempotent: true,
 		destructive: false,
+		orgPermission: 'none',
+		contextRuns: 'allow',
+		requiresLivePerson: 'never',
 		source: 'builtin',
 		inputSchema: { type: 'object', properties: {} },
 		inputTypeDefinition: 'type ProbeInput = Record<string, never>',

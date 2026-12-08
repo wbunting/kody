@@ -12,7 +12,7 @@ export const mcpOAuthStateLifetimeMs = 10 * 60 * 1000
  * Hide an auth URL that will expire before the user can realistically finish
  * the provider's consent screen. Reconnect mints a fresh one.
  */
-export const mcpOAuthAuthUrlMinRemainingMs = 60 * 1000
+const mcpOAuthAuthUrlMinRemainingMs = 60 * 1000
 
 /** Same key layout as `DurableObjectOAuthClientProvider.stateKey`. */
 export function mcpOAuthStateStorageKey(serverId: string, nonce: string) {
