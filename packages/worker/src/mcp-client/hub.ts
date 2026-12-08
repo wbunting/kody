@@ -440,6 +440,7 @@ class McpClientHubBase extends DurableObject<Env> {
 	 * sessions are dropped first because start restores connections.
 	 */
 	private async restoreSanitizedConnections() {
+		await this.moveStaticTransportHeadersToSealedStorage()
 		await this.hydrateStaticTransportHeaders()
 		sanitizeStoredMcpSessions(this.ctx.storage, {
 			keepLegacyHandshakeIds: await this.readLegacyHandshakeServerIds(),
@@ -450,6 +451,31 @@ class McpClientHubBase extends DurableObject<Env> {
 		await this.lifecycle.start()
 		await this.hydrateTokenRecoveryErrors()
 		this.operationallyRestored = true
+	}
+
+	/**
+	 * Permanent: self-hosted hubs upgraded from pre-sealing releases may still
+	 * have static transport headers persisted inside `cf_agents_mcp_servers.server_options`.
+	 * Move them into sealed storage before `sanitizeStoredMcpSessions` strips them.
+	 */
+	private async moveStaticTransportHeadersToSealedStorage() {
+		const rows = Array.from(
+			this.ctx.storage.sql.exec<{ id: string; server_options: string | null }>(
+				`SELECT id, server_options FROM cf_agents_mcp_servers`,
+			),
+		)
+		for (const row of rows) {
+			const split = splitPersistedStaticHeaders(row.server_options)
+			if (!split.headers) continue
+			await this.storeStaticTransportHeaders(row.id, split.headers)
+			this.ctx.storage.sql.exec(
+				`UPDATE cf_agents_mcp_servers SET server_options = ?
+				 WHERE id = ? AND server_options = ?`,
+				split.serverOptions,
+				row.id,
+				row.server_options,
+			)
+		}
 	}
 
 	private async hydrateStaticTransportHeaders() {
