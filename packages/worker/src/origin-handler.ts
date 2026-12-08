@@ -71,6 +71,7 @@ import { normalizeRedirectTo } from '#app/auth-redirect.ts'
 import { checkAuthRateLimit } from '#app/rate-limit.ts'
 import { getRequestIp } from '#worker/audit-log.ts'
 import { discardUnreadRequestBody } from '#worker/request-body.ts'
+import { seedDevCimdCacheForRequest } from '#worker/dev-cimd-prefetch.ts'
 import { isRecord } from '@kody-internal/shared/is-record.ts'
 import { handleCapabilityReindexRequest } from './capability-maintenance.ts'
 import { handleExecuteSmokeRequest } from './execute-maintenance.ts'
@@ -1193,6 +1194,7 @@ async function handleOriginAppFetch(
 		}
 	}
 
+	await seedDevCimdCacheForRequest(request, env)
 	let mcpPeek: McpJsonRpcPeek = { kind: 'unknown' }
 	let mcpPeekCloned = false
 	try {

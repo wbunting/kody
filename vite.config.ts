@@ -4,6 +4,7 @@ import {
 	publishBuilderDigestDefine,
 	servePublishBuilder,
 } from './tools/vite-publish-builder.ts'
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cloudflare } from '@cloudflare/vite-plugin'
@@ -23,6 +24,7 @@ import { ensureGuideCatalogModules } from './tools/build-guide-catalog-modules.t
 import { ensureWorkerBundlerModules } from './tools/build-worker-bundler-modules.ts'
 import { inlineCssText } from './tools/vite-inline-css-text.ts'
 import { markdownAsText } from './tools/vite-markdown-as-text.ts'
+import { devCimdProxy, devCimdProxyPath } from './tools/vite-dev-cimd-proxy.ts'
 import { harfbuzzWorker } from './tools/vite-harfbuzz-worker.ts'
 import { flattenClientPreloads } from './tools/vite-flatten-client-preloads.ts'
 import { portableStartManifest } from './tools/vite-portable-start-manifest.ts'
@@ -85,6 +87,7 @@ export default defineConfig(async ({ command }) => {
 		devOnly: true
 	}> = []
 	let serveWranglerConfigPath = wranglerConfigPath
+	const devCimdProxyToken = randomUUID()
 
 	if (command === 'serve' && !isOriginDeployBuild) {
 		// Vite's Cloudflare plugin reads Worker bindings from the Wrangler
@@ -96,7 +99,15 @@ export default defineConfig(async ({ command }) => {
 		serveWranglerConfigPath = await writeLocalOriginDevConfig({
 			originConfigPath: wranglerConfigPath,
 			envName,
-			vars: collectLocalOriginDevVars(process.env, process.env.PORT),
+			vars: {
+				...collectLocalOriginDevVars(process.env, process.env.PORT),
+				...(process.env.PORT
+					? {
+							KODY_DEV_CIMD_PROXY_URL: `http://127.0.0.1:${process.env.PORT}${devCimdProxyPath}`,
+							KODY_DEV_CIMD_PROXY_TOKEN: devCimdProxyToken,
+						}
+					: {}),
+			},
 			generatedBasename,
 			// Same always-remote strip as the platform sibling: keep the
 			// committed production/preview `artifacts` binding for deploys,
@@ -238,6 +249,7 @@ export default defineConfig(async ({ command }) => {
 		},
 		plugins: [
 			servePublishBuilder(publishBuilder),
+			devCimdProxy({ token: devCimdProxyToken }),
 			officeViewers(),
 			harfbuzzWorker(),
 			markdownAsText(),
