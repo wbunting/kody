@@ -1,3 +1,4 @@
+import { resolveDeploymentPlanLimits } from '#worker/entitlements/selfhost-policy.ts'
 import { utcMonthKey } from '@kody-internal/shared/date-keys.ts'
 import {
 	buildComputeOverageHowToReduce,
@@ -63,6 +64,11 @@ export function toAccountComputeOverage(input: {
 }): AccountUsageComputeOverage {
 	const { usage } = input
 	const overage = computeMonthlyOverage({
+		limits: resolveDeploymentPlanLimits(
+			input.plan,
+			input.ladder,
+			input.creditWallet,
+		),
 		plan: input.plan,
 		ladder: input.ladder,
 		creditWallet: input.creditWallet,

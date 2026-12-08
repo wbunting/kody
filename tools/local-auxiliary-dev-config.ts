@@ -68,6 +68,9 @@ export async function writeLocalAuxiliaryDevConfig({
 			: {}
 	envRecord.vars = vars
 	vars.WRANGLER_IS_LOCAL_DEV = 'true'
+	if (process.env.PLAN_LIMITS) {
+		vars.PLAN_LIMITS = process.env.PLAN_LIMITS
+	}
 
 	const outputPath = path.join(path.dirname(configPath), generatedBasename)
 	await writeGeneratedConfig(

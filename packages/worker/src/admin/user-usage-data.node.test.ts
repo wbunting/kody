@@ -475,8 +475,8 @@ test('loadAdminUserUsageData warns above eighty percent of plan limits', async (
 		'2026-07',
 		'2026-06',
 	])
+	// Self-hosted fork: saved packages are unlimited, so 85 packages never warn.
 	expect(data?.warnings.map((warning) => warning.resource)).toEqual([
-		'saved_packages',
 		'email_sends_per_day',
 	])
 })
@@ -591,13 +591,14 @@ test('loadAdminUserUsageData reads daily counts from UserMeter (seeded then warm
 		},
 	})
 	warm.env.runLog.setActiveWorkflowCount(warm.usageUserId, 2)
-	expect(await consumption(Promise.resolve(warm))).toMatchObject({
+	const warmConsumption = await consumption(Promise.resolve(warm))
+	expect(warmConsumption).toMatchObject({
 		email_sends_per_day: 111,
 		email_receives_per_day: 222,
 		execute_unique_workers_per_day: 333,
 		outbound_fetches_per_day: 444,
-		saved_packages: 6,
 		stored_email_messages: 9,
 		concurrent_workflows: 2,
 	})
+	expect(warmConsumption).not.toHaveProperty('saved_packages')
 })

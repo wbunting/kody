@@ -152,7 +152,8 @@ test('readEntitlementUsageSnapshot warns at 80% and includes the account resourc
 		true,
 	)
 	expect(hasWarning(snapshot, 'email_sends_per_day')).toBe(true)
-	expect(resource(snapshot, 'saved_packages')?.overEightyPercent).toBe(false)
+	// Self-hosted fork: saved packages are unlimited and not listed.
+	expect(resource(snapshot, 'saved_packages')).toBeUndefined()
 	expect(resource(snapshot, 'storage_bytes')?.current).toBe(6_000)
 	expect(snapshot.resources.map((row) => row.resource)).toEqual(
 		accountUsageEntitlementResources,

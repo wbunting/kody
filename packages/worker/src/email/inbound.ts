@@ -4,7 +4,7 @@ import { findPublicOwnerIdentityByHandle } from '#worker/identity/user-lookup.ts
 import { isPaidOrg } from '#worker/orgs/billing.ts'
 import { isPersonalOrg } from '#worker/orgs/is-personal-org.ts'
 import { isEntitlementLimitError } from '#worker/entitlements/errors.ts'
-import { resolveEntitlementLimit } from '#universal/plans.ts'
+import { resolveDeploymentEntitlementLimit as resolveEntitlementLimit } from '#worker/entitlements/selfhost-policy.ts'
 import {
 	assertWithinEntitlement,
 	assertWithinStorageBytesEntitlement,

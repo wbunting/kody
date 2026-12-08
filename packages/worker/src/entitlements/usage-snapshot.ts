@@ -1,3 +1,7 @@
+import {
+	arePlanLimitsDisabled,
+	resolveDeploymentEntitlementLimits as resolveEntitlementLimits,
+} from '#worker/entitlements/selfhost-policy.ts'
 import { utcDayKey, utcWeekStart } from '@kody-internal/shared/date-keys.ts'
 import type { OwnerId } from '@kody-internal/shared/owner-person-ids.ts'
 import {
@@ -5,7 +9,6 @@ import {
 	entitlementResourceLabels,
 	isDailyEntitlementResource,
 	limitForResource,
-	resolveEntitlementLimits,
 	weeklyLimitForResource,
 	type EntitlementResource,
 	type PlanName,
@@ -161,7 +164,11 @@ export async function readEntitlementUsageSnapshot(input: {
 		// usage) and a zero limit means the plan has no allowance, so a
 		// current/limit ratio is meaningless for both.
 		const percentOfLimit =
-			visibility.kind === 'per_unit_max' || limit === 0 ? null : current / limit
+			arePlanLimitsDisabled() ||
+			visibility.kind === 'per_unit_max' ||
+			limit === 0
+				? null
+				: current / limit
 		const overEightyPercent =
 			(percentOfLimit !== null &&
 				percentOfLimit > entitlementUsageWarningThreshold) ||

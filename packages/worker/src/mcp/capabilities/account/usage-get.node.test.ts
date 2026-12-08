@@ -181,8 +181,8 @@ test('usageGet returns self-scoped entitlement snapshot', async () => {
 		limit: 20_000_000_000,
 		overEightyPercent: false,
 	})
-	expect(resource('saved_packages')?.current).toBe(1)
-	expect(resource('saved_packages')?.limit).toBeGreaterThan(0)
+	// Self-hosted fork: saved packages are unlimited and not listed.
+	expect(resource('saved_packages')).toBeUndefined()
 	expect(resource('execute_unique_workers_per_day')?.limit).toBe(1_500)
 	expect(resource('execute_unique_workers_per_day')?.week).toEqual({
 		current: 0,
@@ -228,20 +228,14 @@ test('usageGet on a team-bound connection reports the team org plan and usage', 
 	} as const
 	const team = await readUsage(input, { boundToTeam: true })
 	expect(team.result.plan).toBe('standard')
-	expect(team.resource('saved_packages')).toMatchObject({
-		current: 14,
-		limit: 100,
-		overEightyPercent: false,
-	})
+	// Self-hosted fork: saved packages are unlimited and not listed.
+	expect(team.resource('saved_packages')).toBeUndefined()
 	expect(team.resource('execute_unique_workers_per_day')?.limit).toBe(500)
 	expect(team.resource('execute_unique_workers_per_day')?.week).toBeUndefined()
 
 	const personal = await readUsage(input)
 	expect(personal.result.plan).toBe('free')
-	expect(personal.resource('saved_packages')).toMatchObject({
-		current: 0,
-		limit: 10,
-	})
+	expect(personal.resource('saved_packages')).toBeUndefined()
 	expect(personal.resource('execute_unique_workers_per_day')?.limit).toBe(150)
 	expect(personal.resource('execute_unique_workers_per_day')?.week?.limit).toBe(
 		400,

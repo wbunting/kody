@@ -987,16 +987,9 @@ test('requested units and getCurrent overrides are honored', async () => {
 		}),
 	).rejects.toThrow('pass getCurrent')
 
-	const savedPackageLimit = planLimits.standard.maxSavedPackages
-	const nearLimit = savedPackageLimit - 3
-	expect(
-		(await expectLimitError(check('saved_packages', 5, nearLimit))).details,
-	).toMatchObject({
-		resource: 'saved_packages',
-		limit: savedPackageLimit,
-		current: nearLimit,
-	})
-	await check('saved_packages', 3, nearLimit)
+	// Self-hosted fork: saved packages are never enforced, even far past the
+	// plan's table value.
+	await check('saved_packages', 5, planLimits.standard.maxSavedPackages + 500)
 })
 
 test('storage bytes enforce for planned users and enforce finite max storage caps', async () => {

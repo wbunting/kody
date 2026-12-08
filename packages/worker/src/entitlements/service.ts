@@ -1,4 +1,12 @@
 import {
+	arePlanLimitsDisabled,
+	isExecuteCallLimitDisabled,
+	resolveDeploymentEntitlementLimit as resolveEntitlementLimit,
+	resolveDeploymentEntitlementLimits as resolveEntitlementLimits,
+	resolveDeploymentWeeklyEntitlementLimit as resolveWeeklyEntitlementLimit,
+	unlimitedPlanCeiling,
+} from '#worker/entitlements/selfhost-policy.ts'
+import {
 	utcDayKey,
 	utcMonthKey,
 	utcWeekStart,
@@ -16,10 +24,7 @@ import {
 	parseStripePlanName,
 	resolveCreditWalletState,
 	resolveEffectivePlan,
-	resolveEntitlementLimit,
-	resolveEntitlementLimits,
 	type PlanLimits,
-	resolveWeeklyEntitlementLimit,
 	type DailyEntitlementResource,
 	type EntitlementResource,
 	type PlanName,
@@ -1804,6 +1809,15 @@ export type AssertWithinEntitlementInput = {
 	now?: Date
 }
 
+export { isExecuteCallLimitDisabled }
+
+/**
+ * Self-hosted fork: resources whose plan ceilings are not enforced. Creates
+ * are never denied, and the resources are left off usage/warning surfaces.
+ */
+export const unenforcedEntitlementResources: ReadonlySet<EntitlementResource> =
+	new Set<EntitlementResource>(['saved_packages'])
+
 /**
  * The single enforcement helper. Every entitlement enforcement point calls
  * this and lets the thrown EntitlementLimitError propagate unchanged so the
@@ -1813,6 +1827,15 @@ export type AssertWithinEntitlementInput = {
 export async function assertWithinEntitlement(
 	input: AssertWithinEntitlementInput,
 ): Promise<void> {
+	// Self-hosted deployments can disable plan quotas; per-message MIME
+	// bounds remain technical limits. Saved packages are always uncapped.
+	if (
+		input.resource !== 'email_message_bytes' &&
+		(arePlanLimitsDisabled() ||
+			unenforcedEntitlementResources.has(input.resource))
+	) {
+		return
+	}
 	const now = input.now ?? new Date()
 	// Cached plan resolution: quota limit lookup tolerates short-TTL
 	// staleness; usage counters below stay fresh on every call.
@@ -1867,6 +1890,12 @@ export type ConsumeDailyEntitlementInput = {
 	now?: Date
 	/** Org budget context for team orgs (defaults to personal org id = userId). */
 	orgBudget?: OrgBudgetGateContext
+	/**
+	 * Count usage without enforcing the plan's daily/weekly ceilings.
+	 * Self-hosted deployments opt in per resource (see
+	 * {@link isExecuteCallLimitDisabled}).
+	 */
+	unlimited?: boolean
 }
 
 /**
@@ -1948,8 +1977,12 @@ export async function readExecuteUniqueWorkerUsage(input: {
 		}),
 		resource,
 	})
-	const limit = resolveEntitlementLimit(entitlement, resource, now)
-	const weekLimit = resolveWeeklyEntitlementLimit(entitlement, resource, now)
+	const limit = isExecuteCallLimitDisabled(input.env as { EXECUTE_CALL_LIMIT?: string })
+		? unlimitedPlanCeiling
+		: resolveEntitlementLimit(entitlement, resource, now)
+	const weekLimit = isExecuteCallLimitDisabled(input.env as { EXECUTE_CALL_LIMIT?: string })
+		? null
+		: resolveWeeklyEntitlementLimit(entitlement, resource, now)
 	const [used, weekUsed] = await Promise.all([
 		readDailyEntitlementResourceUsage({
 			env: input.env,
@@ -1986,6 +2019,7 @@ export async function consumeExecuteUniqueWorkerDay(input: {
 	workerId: string
 	now?: Date
 	orgBudget?: OrgBudgetGateContext
+	unlimited?: boolean
 }): Promise<ExecuteUniqueWorkerDayUsage> {
 	const resource = executeUniqueWorkersResource
 	const window = await resolveDailyEntitlementWindow({ ...input, resource })
@@ -2041,9 +2075,18 @@ async function resolveDailyEntitlementWindow(input: {
 	resource: DailyEntitlementResource
 	now?: Date
 	orgBudget?: OrgBudgetGateContext
+	unlimited?: boolean
 }): Promise<DailyEntitlementWindow> {
 	const resource = input.resource
 	const now = input.now ?? new Date()
+	const unlimited =
+		input.unlimited === true ||
+		arePlanLimitsDisabled() ||
+		(resource === executeUniqueWorkersResource &&
+			(isExecuteCallLimitDisabled(
+				input.env as { EXECUTE_CALL_LIMIT?: string },
+			) ||
+				isExecuteCallLimitDisabled()))
 	// Cached plan resolution: this runs on every new execute worker and every
 	// sandbox outbound fetch; the UserMeter call after it is the only
 	// counter state that must be fresh. Overrides are read live in parallel.
@@ -2058,24 +2101,29 @@ async function resolveDailyEntitlementWindow(input: {
 		now,
 	})
 	// Before the counter so a stopped attempt does not spend daily quota.
-	const checkedEntitlement = isPastIncludeStopResource(resource)
-		? await assertWithinPastIncludeCredits({
-				db: input.db,
-				env: input.env,
-				userId: input.userId,
-				entitlement: cachedEntitlement,
-				now,
-				orgBudget: input.orgBudget,
-			})
-		: cachedEntitlement
+	const checkedEntitlement =
+		!unlimited && isPastIncludeStopResource(resource)
+			? await assertWithinPastIncludeCredits({
+					db: input.db,
+					env: input.env,
+					userId: input.userId,
+					entitlement: cachedEntitlement,
+					now,
+					orgBudget: input.orgBudget,
+				})
+			: cachedEntitlement
 	const entitlement = await withLiveSeats({
 		db: input.db,
 		orgId: input.userId,
 		entitlement: checkedEntitlement,
 		resource,
 	})
-	const limit = resolveEntitlementLimit(entitlement, resource, now)
-	const weekLimit = resolveWeeklyEntitlementLimit(entitlement, resource, now)
+	const limit = unlimited
+		? unlimitedPlanCeiling
+		: resolveEntitlementLimit(entitlement, resource, now)
+	const weekLimit = unlimited
+		? null
+		: resolveWeeklyEntitlementLimit(entitlement, resource, now)
 	return {
 		entitlement,
 		now,

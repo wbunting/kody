@@ -206,6 +206,12 @@ export const EnvSchema = object({
 	// accounts out of band. Existing password and social-login accounts can
 	// still sign in and connect providers.
 	ACCOUNT_REGISTRATION: optionalNonEmptyStringSchema,
+	// Self-hosted: `off` stops enforcing hosted execute caps (daily and
+	// weekly). Usage is still counted for usage surfaces.
+	EXECUTE_CALL_LIMIT: optionalNonEmptyStringSchema,
+	// Self-hosted: `off` disables plan quotas across the worker fleet
+	// (technical safety bounds remain).
+	PLAN_LIMITS: optionalNonEmptyStringSchema,
 	BUNDLE_ARTIFACTS_KV: createSchema<unknown, KVNamespace>((value, context) => {
 		if (value) {
 			return { value: value as KVNamespace }

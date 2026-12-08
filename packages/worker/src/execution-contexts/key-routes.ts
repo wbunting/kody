@@ -25,7 +25,7 @@ import {
 import { getCachedUserEntitlement } from '#worker/entitlements/service.ts'
 import { countLiveSeats } from '#worker/orgs/billing.ts'
 import { entitlementEmailForOwner } from '#worker/request-context/owner-id.ts'
-import { resolveEntitlementLimits } from '#universal/plans.ts'
+import { resolveDeploymentEntitlementLimits as resolveEntitlementLimits } from '#worker/entitlements/selfhost-policy.ts'
 import { readRequestBodyUpTo } from '#worker/read-request-body-up-to.ts'
 import { registrationAuthorizationError } from './errors.ts'
 import {

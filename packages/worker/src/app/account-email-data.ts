@@ -42,7 +42,8 @@ import type {
 } from '#worker/email/types.ts'
 import { readEmailMessageViewParam } from '#universal/email-message-view.ts'
 import { orgResourcePath } from '#universal/org-pages.ts'
-import { resolveEntitlementLimit, type PlanName } from '#universal/plans.ts'
+import { resolveDeploymentEntitlementLimit as resolveEntitlementLimit } from '#worker/entitlements/selfhost-policy.ts'
+import type { PlanName } from '#universal/plans.ts'
 import { listNarrowableEmailCatchAlls } from '#worker/enablements/repo.ts'
 import { andLiveDeletedAtSql } from '#worker/soft-delete/live-sql.ts'
 import {

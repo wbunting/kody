@@ -69,6 +69,8 @@ export const tracing = {
 	},
 }
 
+export const env: Record<string, string | undefined> = {}
+
 export const exports = {
 	KodyFetchGateway() {
 		return async (request: Request) => fetch(request)

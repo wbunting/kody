@@ -592,7 +592,7 @@ test('refreshSavedPackageProjection does not stamp anyone on actor-free updates'
 	expect(mockModule.scheduleKitSubscriberSync).not.toHaveBeenCalled()
 })
 
-test('refreshSavedPackageProjection enforces the saved packages entitlement on insert but not on update', async () => {
+test('refreshSavedPackageProjection does not gate inserts on the saved packages limit (self-hosted)', async () => {
 	setupDefaultMocks()
 	const email = 'planned@example.com'
 	const userId = testStableUserIdFromEmail(email)
@@ -605,29 +605,15 @@ test('refreshSavedPackageProjection enforces the saved packages entitlement on i
 	mockSource()
 	mockModule.getSavedPackageById.mockResolvedValue(null)
 
-	const error = await refresh(env, {
+	await refresh(env, {
 		userId,
 		userEmail: email,
 		packageId: 'package-new',
 		sourceId: 'source-new',
-	}).then(
-		() => null,
-		(thrown: unknown) => thrown,
-	)
-	if (!isEntitlementLimitError(error)) {
-		throw new Error(
-			'Expected an EntitlementLimitError from refreshSavedPackageProjection.',
-		)
-	}
-	expect(error.details).toMatchObject({
-		code: 'entitlement_limit_exceeded',
-		resource: 'saved_packages',
-		plan: 'pro',
-		limit,
-		current: limit,
 	})
-	expect(mockModule.insertSavedPackage).not.toHaveBeenCalled()
+	expect(mockModule.insertSavedPackage).toHaveBeenCalled()
 
+	mockModule.insertSavedPackage.mockClear()
 	mockModule.getSavedPackageById.mockResolvedValue(
 		savedPackageRecord({ userId, description: 'Shade automation package' }),
 	)

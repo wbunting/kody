@@ -4,10 +4,8 @@ import { resolveUserEntitlementFromRow } from '#worker/entitlements/service.ts'
 import { jobsData } from '#worker/jobs/jobs-data.ts'
 import { resolveOAuthHelpers } from '#worker/oauth-helpers.ts'
 import type { OAuthGrantListHelpers } from '#worker/oauth-grants.ts'
-import {
-	parseStripePlanName,
-	resolveEntitlementLimits,
-} from '#universal/plans.ts'
+import { resolveDeploymentEntitlementLimits as resolveEntitlementLimits } from '#worker/entitlements/selfhost-policy.ts'
+import { parseStripePlanName } from '#universal/plans.ts'
 import { countDistinctInboundClientIds } from './campaign-inbound-clients.ts'
 import {
 	usageCampaignLimitAwareThreshold,

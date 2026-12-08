@@ -152,8 +152,11 @@ export function computeMonthlyOverage(input: {
 	creditWallet: CreditWalletState
 	uniqueWorkerDays: number
 	durableObjectRowsRead: number
+	limits?: ReturnType<typeof resolvePlanLimits>
 }): MonthlyComputeOverage {
-	const limits = resolvePlanLimits(input.plan, input.ladder, input.creditWallet)
+	const limits =
+		input.limits ??
+		resolvePlanLimits(input.plan, input.ladder, input.creditWallet)
 	const uniqueWorkerDays = nonNegativeInteger(input.uniqueWorkerDays)
 	const durableObjectRowsRead = nonNegativeInteger(input.durableObjectRowsRead)
 	const includedUniqueWorkerDays = limits.maxUniqueWorkerDaysPerMonth

@@ -517,7 +517,7 @@ test('packageSave under a paid team org enforces the org plan, not free', async 
 	)
 })
 
-test('packageSave allows below-limit creates and denies creates at the pro and max plan ceilings', async () => {
+test('packageSave allows creates below and at the pro and max plan ceilings (self-hosted)', async () => {
 	const below = await setup({
 		email: 'max@example.com',
 		plan: 'max',
@@ -539,21 +539,8 @@ test('packageSave allows below-limit creates and denies creates at the pro and m
 			savedPackages: (userId) => filledPackages(userId, limit),
 		})
 
-		const error = await rejection(
-			save({ files: buildPackageFiles('new-package', { username: plan }) }),
-		)
-
-		if (!isEntitlementLimitError(error)) {
-			throw new Error(`Expected an EntitlementLimitError for ${plan}.`)
-		}
-		expect(error.details).toMatchObject({
-			code: 'entitlement_limit_exceeded',
-			resource: 'saved_packages',
-			plan,
-			limit,
-			current: limit,
-		})
-		expect(mockModule.ensureEntitySource).not.toHaveBeenCalled()
+		await save({ files: buildPackageFiles('new-package', { username: plan }) })
+		expect(mockModule.ensureEntitySource).toHaveBeenCalled()
 	}
 })
 

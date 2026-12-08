@@ -200,7 +200,8 @@ test('loadAccountUsageData returns plan rows and authoritative UserMeter daily c
 		stripePlan: null,
 		today: '2026-07-25',
 	})
-	expect(baseline.row('saved_packages')?.current).toBe(2)
+	// Self-hosted fork: saved packages are unlimited and not listed.
+	expect(baseline.row('saved_packages')).toBeUndefined()
 	expect(baseline.row('concurrent_workflows')?.current).toBe(0)
 	expect(baseline.data?.computeOverage.creditsStatus).toBe('within_include')
 	expect(baseline.data?.computeOverage.creditWallet).toBe('none')
@@ -217,7 +218,8 @@ test('loadAccountUsageData returns plan rows and authoritative UserMeter daily c
 	)
 	expect(bootstrapped.row('email_sends_per_day')?.current).toBe(17)
 	expect(bootstrapped.row('execute_unique_workers_per_day')?.current).toBe(91)
-	expect(bootstrapped.row('saved_packages')?.current).toBe(1)
+	// Self-hosted fork: saved packages are unlimited and not listed.
+	expect(bootstrapped.row('saved_packages')).toBeUndefined()
 
 	const warm = await loadUsage(
 		{
@@ -250,7 +252,8 @@ test('loadAccountUsageData returns plan rows and authoritative UserMeter daily c
 	expect(warm.data?.weekStart).toBe('2026-07-20')
 	expect(warm.row('concurrent_workflows')?.current).toBe(3)
 	expect(warm.row('stored_email_messages')?.current).toBe(7)
-	expect(warm.row('saved_packages')?.current).toBe(4)
+	// Self-hosted fork: saved packages are unlimited and not listed.
+	expect(warm.row('saved_packages')).toBeUndefined()
 
 	const storage = await loadUsage(
 		{
@@ -460,8 +463,8 @@ test('team org usage loads plan and wallet by org id, not the viewer person', as
 		eligible: true,
 		balanceMicroUsd: 5_000_000,
 	})
+	// Self-hosted fork: saved packages are unlimited and not listed.
 	expect(
-		data?.entitlementConsumption.find((r) => r.resource === 'saved_packages')
-			?.current,
-	).toBe(3)
+		data?.entitlementConsumption.find((r) => r.resource === 'saved_packages'),
+	).toBeUndefined()
 })

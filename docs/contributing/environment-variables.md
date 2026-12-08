@@ -147,6 +147,11 @@ Optional Worker var:
   and social-login accounts can still sign in and connect providers; password
   signup and social-login account creation return a controlled closed-
   registration response. Leave unset for the normal open-signup behavior.
+- `EXECUTE_CALL_LIMIT` — set to `off` on a self-hosted deployment to stop
+  enforcing hosted execute daily/weekly caps and past-include credit stops.
+  Usage is still counted for usage surfaces.
+- `PLAN_LIMITS` — set to `off` on a self-hosted deployment to disable plan
+  quotas across the worker fleet (technical safety bounds remain).
 
 ## Social login (GitHub / Google / X / Discord)
 

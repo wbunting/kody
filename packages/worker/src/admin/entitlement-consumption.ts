@@ -1,6 +1,9 @@
 import {
+	arePlanLimitsDisabled,
+	resolveDeploymentEntitlementLimit as resolveEntitlementLimit,
+} from '#worker/entitlements/selfhost-policy.ts'
+import {
 	entitlementResourceLabels,
-	resolveEntitlementLimit,
 	type EntitlementResource,
 	type UserEntitlement,
 } from '#universal/plans.ts'
@@ -9,7 +12,7 @@ import { readCurrentEntitlementResourceUsage } from '#worker/entitlements/servic
 import type { AdminUsageEntitlementConsumption } from '#universal/loader-data.ts'
 
 const adminEntitlementResources = [
-	'saved_packages',
+	// Self-hosted fork: saved packages are unlimited (not enforced).
 	'scheduled_jobs',
 	'repo_sessions',
 	'email_sends_per_day',
@@ -69,7 +72,8 @@ export async function readAdminEntitlementConsumption(input: {
 				resource,
 				input.now,
 			)
-			const percentOfLimit = limit === 0 ? null : current / limit
+			const percentOfLimit =
+				arePlanLimitsDisabled() || limit === 0 ? null : current / limit
 			return {
 				resource,
 				label: entitlementResourceLabels[resource],
