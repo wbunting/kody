@@ -131,7 +131,7 @@ test('a sealed token moved to another server, slot, or owner fails to open', asy
 	})
 })
 
-test('plaintext OAuth secrets fail closed and are left for the backfill', async () => {
+test('unsealed plaintext OAuth secrets are returned and resealed in place', async () => {
 	const { storage, values } = createMemoryStorage()
 	values.set(tokenKey, { access_token: 'legacy', token_type: 'Bearer' })
 	values.set('/Kody/server-a/oauth_discovery', { issuer: 'x' })
@@ -141,12 +141,10 @@ test('plaintext OAuth secrets fail closed and are left for the backfill', async 
 	)
 	provider.serverId = 'server-a'
 	provider.clientId = 'client-1'
-	await expect(provider.tokens()).rejects.toThrow(
-		'Unable to decrypt platform secret.',
-	)
-	expect(values.get(tokenKey)).toEqual({
+	expect(await provider.tokens()).toEqual({
 		access_token: 'legacy',
 		token_type: 'Bearer',
 	})
+	expect(values.get(tokenKey)).toMatch(/^v2\./)
 	expect(values.get('/Kody/server-a/oauth_discovery')).toEqual({ issuer: 'x' })
 })

@@ -89,7 +89,9 @@ export async function openMcpOAuthStorageValue(input: {
 	const serverId = mcpOAuthSecretServerId(input.key)
 	if (!serverId || input.value === undefined) return input.value
 	if (!isSealedSecretPayload(input.value)) {
-		throw new Error('Unable to decrypt platform secret.')
+		// Permanent: self-hosted hubs upgraded from pre-sealing releases hold
+		// plaintext OAuth values; openEntries reseals them in place on first read.
+		return input.value
 	}
 	return JSON.parse(
 		await openPlatformSecret(
@@ -101,13 +103,45 @@ export async function openMcpOAuthStorageValue(input: {
 	) as unknown
 }
 
+function isUnsealedPlaintext(key: string, value: unknown) {
+	return (
+		value !== undefined &&
+		mcpOAuthSecretServerId(key) !== null &&
+		!isSealedSecretPayload(value)
+	)
+}
+
+/**
+ * Reseal one unsealed plaintext key in place. Re-reads right before writing
+ * and only replaces the exact value that was sealed so a concurrent save wins.
+ */
+async function resealPlaintextKey(input: {
+	storage: DurableObjectStorage
+	env: SealedStorageEnv
+	ownerId: string
+	key: string
+	value: unknown
+}) {
+	const sealed = await sealMcpOAuthStorageValue(input)
+	const current = await input.storage.get(input.key)
+	if (JSON.stringify(current) !== JSON.stringify(input.value)) return false
+	await input.storage.put(input.key, sealed)
+	return true
+}
+
 async function openEntries(input: {
+	storage: DurableObjectStorage
 	env: SealedStorageEnv
 	ownerId: string
 	entries: Map<string, unknown>
 }) {
 	const opened = new Map<string, unknown>()
 	for (const [key, value] of input.entries) {
+		if (isUnsealedPlaintext(key, value)) {
+			await resealPlaintextKey({ ...input, key, value })
+			opened.set(key, value)
+			continue
+		}
 		opened.set(
 			key,
 			await openMcpOAuthStorageValue({
@@ -123,8 +157,8 @@ async function openEntries(input: {
 
 /**
  * DurableObjectStorage view for the MCP client hub. get/list open sealed
- * OAuth values (plaintext secrets fail closed), put seals them, everything
- * else (other keys, sql, transactions, alarms) passes through unchanged.
+ * OAuth values (resealing unsealed plaintext in place), put seals them,
+ * everything else (other keys, sql, transactions, alarms) passes through unchanged.
  */
 export function createSealedMcpOAuthStorage(input: {
 	storage: DurableObjectStorage
@@ -143,7 +177,7 @@ export function createSealedMcpOAuthStorage(input: {
 				keyOrKeys,
 				options as DurableObjectGetOptions,
 			)) as Map<string, unknown>
-			return openEntries({ env, ownerId: ownerId(), entries })
+			return openEntries({ storage, env, ownerId: ownerId(), entries })
 		}
 		const value = await storage.get(
 			keyOrKeys,
@@ -151,6 +185,7 @@ export function createSealedMcpOAuthStorage(input: {
 		)
 		if (mcpOAuthSecretServerId(keyOrKeys) === null) return value
 		const opened = await openEntries({
+			storage,
 			env,
 			ownerId: ownerId(),
 			entries: new Map([[keyOrKeys, value]]),
@@ -159,7 +194,7 @@ export function createSealedMcpOAuthStorage(input: {
 	}
 	const list = async (options?: DurableObjectListOptions) => {
 		const entries = await storage.list(options)
-		return openEntries({ env, ownerId: ownerId(), entries })
+		return openEntries({ storage, env, ownerId: ownerId(), entries })
 	}
 	const put = async (
 		keyOrEntries: string | Record<string, unknown>,
