@@ -223,6 +223,10 @@ with `CLOUDFLARE_ENV=test`. Required locally:
 - `ACCOUNT_REGISTRATION` (optional; set to `closed` for private/self-hosted
   deployments after provisioning accounts out of band. Existing accounts keep
   working, while password signup and social-login account creation are blocked.)
+- `KODY_CLOUDFLARE_MOCK_TOKEN` (local process variable; optional. Pins the local
+  Cloudflare mock's email and Artifacts partition across `npm run dev` restarts.
+  Recommended for long-running local/self-hosted installs; when unset, the dev
+  CLI generates a fresh token and mock partition per process.)
 
 Everything else is optional or deploy-set: origin and domains (`APP_BASE_URL`,
 `PACKAGE_APP_*`, email domains), Sentry, Fathom, YouTube, Cloudflare API,
