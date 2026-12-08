@@ -37,7 +37,7 @@ test('readOrgId helpers ignore missing or blank values', () => {
 	).toBeNull()
 })
 
-test('grantMatchesConsentOrg matches metadata.orgId only', () => {
+test('grantMatchesConsentOrg matches metadata.orgId or falls back to userId for personal org', () => {
 	expect(
 		grantMatchesConsentOrg({
 			metadata: { orgId: ownerIdFromStored('org-acme') },
@@ -58,7 +58,7 @@ test('grantMatchesConsentOrg matches metadata.orgId only', () => {
 			userId: ownerIdFromStored('user-1'),
 			orgId: ownerIdFromStored('user-1'),
 		}),
-	).toBe(false)
+	).toBe(true)
 	expect(
 		grantMatchesConsentOrg({
 			metadata: {},

@@ -18,7 +18,7 @@ import {
 	writeMcpAuthCache,
 	type OrgEpochRow,
 } from '#worker/mcp-auth-cache.ts'
-import { readOrgIdFromGrantProps } from '#worker/orgs/oauth-grant.ts'
+import { readOrgIdFromGrantPropsOrUserId } from '#worker/orgs/oauth-grant.ts'
 import {
 	aliasedGuestGrantProps,
 	readGuestAlias,
@@ -292,7 +292,7 @@ async function buildMcpAuthContextCachedForGrant(
 	const userId = personIdFromGrantProps(grantProps)
 	if (!userId) return null
 	const db = env.APP_DB
-	const boundOrgId = readOrgIdFromGrantProps(grantProps)
+	const boundOrgId = readOrgIdFromGrantPropsOrUserId(grantProps)
 	if (!boundOrgId) return null
 	const readEpochs = (results: Array<D1Result<unknown>>) => {
 		const personalOrg = firstRow<OrgEpochRow>(results[0])

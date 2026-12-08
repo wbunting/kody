@@ -1,4 +1,4 @@
-import { readOrgIdFromGrantProps } from '#worker/orgs/oauth-grant.ts'
+import { readOrgIdFromGrantPropsOrUserId } from '#worker/orgs/oauth-grant.ts'
 import {
 	loadOrgBindingForOrg,
 	orgBindingForOrgFromRows,
@@ -7,15 +7,15 @@ import {
 } from '#worker/orgs/repo.ts'
 
 /**
- * Resolve the org this MCP OAuth grant is bound to from its stamped
- * `props.orgId` (ADR 0064). A grant without one fails closed.
+ * Resolve the org this MCP OAuth grant is bound to from `props.orgId`,
+ * falling back to `props.userId` for pre-org self-hosted grants.
  */
 export async function loadOrgBindingFromGrantProps(input: {
 	db: D1Database
 	personId: string
 	grantProps: unknown
 }): Promise<OrgBinding | null> {
-	const orgId = readOrgIdFromGrantProps(input.grantProps)
+	const orgId = readOrgIdFromGrantPropsOrUserId(input.grantProps)
 	if (!orgId) return null
 	return await loadOrgBindingForOrg(input.db, input.personId, orgId)
 }
@@ -37,7 +37,7 @@ export function planOrgBindingFromGrantProps(input: {
 	personId: string
 	grantProps: unknown
 }): OrgBindingPlan {
-	const orgId = readOrgIdFromGrantProps(input.grantProps)
+	const orgId = readOrgIdFromGrantPropsOrUserId(input.grantProps)
 	if (orgId) {
 		const statements = orgBindingForOrgStatements(
 			input.db,

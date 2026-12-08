@@ -392,7 +392,10 @@ test('an org filter lists only agents approved for that org', async () => {
 				orgId: personId,
 			}),
 		),
-	).toEqual([['client-chatgpt', ['grant-personal']]])
+	).toEqual([
+		['client-chatgpt', ['grant-personal']],
+		['client-cursor', ['grant-legacy']],
+	])
 })
 
 test('revoking from an org keeps the same agent in other orgs and its last-used stamp', async () => {

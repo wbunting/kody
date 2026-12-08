@@ -44,7 +44,10 @@ test('loadOrgBindingFromGrantProps uses stamped orgId and fails closed without i
 			personId: ada,
 			grantProps: { userId: ada },
 		}),
-	).toBeNull()
+	).toEqual({
+		org: { id: ada, slug: 'ada' },
+		role: 'owner',
+	})
 	expect(
 		await loadOrgBindingFromGrantProps({
 			db,

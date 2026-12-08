@@ -34,12 +34,58 @@ export function readOrgIdFromGrantMetadata(metadata: unknown): string | null {
 	return readOrgIdField(metadata, 'orgId')
 }
 
+/**
+ * Permanent: self-hosted instances may hold pre-org OAuth grants whose props
+ * only carry `userId`. Prefer `props.orgId`, falling back to `props.userId`.
+ */
+export function readOrgIdFromGrantPropsOrUserId(props: unknown): string | null {
+	const stamped = readOrgIdFromGrantProps(props)
+	if (stamped) return stamped
+	if (!props || typeof props !== 'object') return null
+	const userId = (props as { userId?: unknown }).userId
+	if (typeof userId !== 'string') return null
+	const trimmed = userId.trim()
+	return trimmed.length > 0 ? trimmed : null
+}
+
+/**
+ * Permanent: self-hosted instances may hold pre-org OAuth grants whose metadata
+ * lacks `orgId`. Prefer `metadata.orgId`, falling back to the grant's `userId`.
+ */
+export function readOrgIdFromGrantMetadataOrUserId(input: {
+	metadata: unknown
+	userId: string
+}): string | null {
+	const stamped = readOrgIdFromGrantMetadata(input.metadata)
+	if (stamped) return stamped
+	const userId = input.userId.trim()
+	return userId.length > 0 ? userId : null
+}
+
+/**
+ * Backfill `orgId` onto pre-org grants on token exchange (`orgId = props.orgId ?? props.userId`).
+ */
+export function stampOrgIdOnTokenExchange(input: {
+	props?: unknown
+}): { newProps: Record<string, unknown> } | undefined {
+	const props = input.props
+	if (!props || typeof props !== 'object') return
+	const record = props as Record<string, unknown>
+	const stamped = readOrgIdFromGrantProps(record)
+	const orgId = readOrgIdFromGrantPropsOrUserId(record)
+	if (!orgId || stamped === orgId) return
+	return { newProps: { ...record, orgId } }
+}
+
 export function grantMatchesConsentOrg(input: {
 	metadata: unknown
 	userId: string
 	orgId: string
 }): boolean {
-	const bound = readOrgIdFromGrantMetadata(input.metadata)
+	const bound = readOrgIdFromGrantMetadataOrUserId({
+		metadata: input.metadata,
+		userId: input.userId,
+	})
 	return bound === input.orgId
 }
 

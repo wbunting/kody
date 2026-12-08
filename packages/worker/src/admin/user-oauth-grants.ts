@@ -11,7 +11,7 @@ import {
 	type OAuthGrantListItem,
 } from '#worker/oauth-grants.ts'
 import { oauthGrantCreatedAtIso } from '#universal/connected-mcp-agents.ts'
-import { readOrgIdFromGrantMetadata } from '#worker/orgs/oauth-grant.ts'
+import { readOrgIdFromGrantMetadataOrUserId } from '#worker/orgs/oauth-grant.ts'
 import { reportHandledError } from '#worker/outbound/typed-failure.ts'
 
 type AdminUserOauthGrant = {
@@ -73,7 +73,9 @@ export async function loadAdminUserOauthGrants(input: {
 			stableUserId,
 			username: user.username,
 			email: user.email,
-			grants: grants.map((grant) => toAdminGrant(grant, lastUsedByClientId)),
+			grants: grants.map((grant) =>
+				toAdminGrant(grant, stableUserId, lastUsedByClientId),
+			),
 			listingFailed: false,
 		}
 	} catch (error) {
@@ -90,12 +92,16 @@ export async function loadAdminUserOauthGrants(input: {
 
 function toAdminGrant(
 	grant: OAuthGrantListItem,
+	userId: string,
 	lastUsedByClientId: ReadonlyMap<string, string>,
 ): AdminUserOauthGrant {
 	return {
 		grantId: grant.id,
 		clientId: grant.clientId,
-		boundOrgId: readOrgIdFromGrantMetadata(grant.metadata),
+		boundOrgId: readOrgIdFromGrantMetadataOrUserId({
+			metadata: grant.metadata,
+			userId,
+		}),
 		createdAt: oauthGrantCreatedAtIso(grant.createdAt),
 		lastUsedAt: grant.clientId
 			? (lastUsedByClientId.get(grant.clientId) ?? null)
