@@ -407,7 +407,9 @@ async function attachCloudflareMock(
 	const baseUrl = `http://127.0.0.1:${cloudflarePort}`
 	const configuredToken = process.env.KODY_CLOUDFLARE_MOCK_TOKEN?.trim()
 	const apiToken = configuredToken || `mock-cloudflare-${randomUUID()}`
-	const gitBackend = await ensureMockArtifactsGitServer()
+	const selfhostGitVars = buildSelfhostGitVars()
+	const gitBackend =
+		selfhostGitVars.length > 0 ? null : await ensureMockArtifactsGitServer()
 	const child = runNpmScript(
 		'dev:mock-cloudflare',
 		[
@@ -417,8 +419,10 @@ async function attachCloudflareMock(
 			'127.0.0.1',
 			'--var',
 			`MOCK_API_TOKEN:${apiToken}`,
-			'--var',
-			`MOCK_GIT_BACKEND_URL:${gitBackend.origin}`,
+			...(gitBackend
+				? ['--var', `MOCK_GIT_BACKEND_URL:${gitBackend.origin}`]
+				: []),
+			...selfhostGitVars,
 		],
 		{},
 		{
@@ -443,6 +447,24 @@ async function attachCloudflareMock(
 		)
 	}
 	console.log(dim(`Cloudflare mock base URL ${baseUrl}`))
+}
+
+/**
+ * Self-hosted git backend (tools/selfhost-git-server.ts). When
+ * KODY_GIT_BACKEND_URL is set, the Cloudflare API stand-in stores Artifacts
+ * repos as real git repos served over smart HTTP.
+ */
+function buildSelfhostGitVars() {
+	const vars: Array<string> = []
+	for (const key of [
+		'KODY_GIT_BACKEND_URL',
+		'KODY_GIT_INTERNAL_TOKEN',
+		'KODY_GIT_PUBLIC_URL',
+	]) {
+		const value = process.env[key]?.trim()
+		if (value) vars.push('--var', `${key}:${value}`)
+	}
+	return vars
 }
 
 async function ensureMockServers() {
