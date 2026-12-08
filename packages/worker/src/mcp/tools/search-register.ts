@@ -1,4 +1,5 @@
 import type { McpRegistrationAgent } from '#mcp/mcp-registration-agent.ts'
+import { runMcpToolWithClientAccess } from '#worker/mcp-client-access/service.ts'
 
 import {
 	searchTool,
@@ -31,12 +32,14 @@ export async function registerSearchTool(agent: McpRegistrationAgent) {
 			...(icons ? { icons } : {}),
 		},
 		async (args: SearchToolArgs) =>
-			runSearchTool({
-				env: agent.getEnv(),
-				callerContext: agent.getCallerContext(),
-				args,
-				mcpAgent: agent,
-				waitUntil: agent.waitUntil?.bind(agent),
-			}),
+			runMcpToolWithClientAccess(agent, (scopedAgent) =>
+				runSearchTool({
+					env: scopedAgent.getEnv(),
+					callerContext: scopedAgent.getCallerContext(),
+					args,
+					mcpAgent: scopedAgent,
+					waitUntil: scopedAgent.waitUntil?.bind(scopedAgent),
+				}),
+			),
 	)
 }

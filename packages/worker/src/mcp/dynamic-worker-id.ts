@@ -61,6 +61,11 @@ export async function createStableDynamicWorkerId(input: {
 	workerOptions: DynamicWorkerIdOptions
 	cacheKeyVersion?: number
 	runtimeVersion?: number
+	/**
+	 * Per-OAuth-client policy bound into the worker's gateway props (self-host
+	 * fork). Omitted from the hash when absent so existing ids are unchanged.
+	 */
+	clientAccess?: unknown
 }) {
 	const hash = sha256CanonicalJsonBase64Url({
 		version: input.cacheKeyVersion ?? dynamicWorkerCacheKeyVersion,
@@ -74,6 +79,7 @@ export async function createStableDynamicWorkerId(input: {
 		compatibilityFlags: input.workerOptions.compatibilityFlags,
 		mainModule: input.workerOptions.mainModule,
 		modules: input.workerOptions.modules,
+		...(input.clientAccess != null ? { clientAccess: input.clientAccess } : {}),
 	})
 	return `${dynamicWorkerIdPrefix}${hash.slice(0, 43)}`
 }

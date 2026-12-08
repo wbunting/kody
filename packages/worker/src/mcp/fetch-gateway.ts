@@ -77,9 +77,17 @@ export {
 	isPlaceholderAuthorityFailure,
 	secretResolutionHeaderName,
 } from '#mcp/secrets/legacy-placeholder-gateway.ts'
+import type { McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
+import { runWithMcpClientAccess } from '#worker/mcp-client-access/scope.ts'
 
 type FetchGatewayProps = {
 	reportedCallerModules?: Readonly<Record<string, ExecutedPackage>>
+	/**
+	 * Per-OAuth-client access policy for the run (self-host fork). The gateway
+	 * is its own entrypoint, so async-local host state does not reach it; the
+	 * policy rides on props instead. Absent means the full grant.
+	 */
+	clientAccess?: McpClientAccessPolicy | null
 	/**
 	 * Run whose non-idempotent writes are counted (a workflow step attempt, or
 	 * an execution-context run under one), so a failed step is not retried.
@@ -387,7 +395,9 @@ export async function executeGatewayFetch(input: {
 				}
 			: async () => {}
 	return await runInFeatureFlagExecution(input.props.executionId, () =>
-		fetchThroughGateway(input, recordExternalWrite),
+		runWithMcpClientAccess(input.props.clientAccess ?? null, () =>
+			fetchThroughGateway(input, recordExternalWrite),
+		),
 	)
 }
 

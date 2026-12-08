@@ -1,5 +1,10 @@
 import type { OwnerId } from '@kody-internal/shared/owner-person-ids.ts'
 import type { McpCallerContext } from '@kody-internal/shared/chat.ts'
+import {
+	mcpClientPolicyAllowsIntegration,
+	mcpClientPolicyAllowsPackage,
+	mcpClientPolicyAllowsUserSecret,
+} from '@kody-internal/shared/mcp-client-access.ts'
 import { filterCapabilityRegistryMcpServersForCaller } from '#mcp/capabilities/access-control.ts'
 import { getCapabilityRegistryForContext } from '#mcp/capabilities/registry.ts'
 import { listUserSecretsForSearch } from '#mcp/secrets/service.ts'
@@ -103,10 +108,14 @@ export async function loadSearchRowsAndRegistry(input: {
 								{ userId: ownerId },
 							),
 						})
+						// Per-OAuth-client package gate (self-host fork): restricted
+						// connections only discover allowlisted saved packages.
+						const clientAccess = input.callerContext.clientAccess ?? null
 						const records = savedPackages.filter(
 							(pkg) =>
 								(input.includeHiddenPackages ? true : !pkg.hidden) &&
-								reveal(pkg),
+								reveal(pkg) &&
+								mcpClientPolicyAllowsPackage(clientAccess, pkg.id),
 						)
 						return await loadCachedSearchPackageRows({
 							ownerId,
@@ -128,7 +137,13 @@ export async function loadSearchRowsAndRegistry(input: {
 							env: input.env,
 							userId,
 						})
-						return secrets.filter((secret) => revealSecret(secret.credentialId))
+						const clientAccess = input.callerContext.clientAccess ?? null
+						return secrets.filter(
+							(secret) =>
+								revealSecret(secret.credentialId) &&
+								(secret.scope !== 'user' ||
+									mcpClientPolicyAllowsUserSecret(clientAccess, secret.name)),
+						)
 					},
 					loadUserIntegrations: async () => {
 						const userId = input.userId
@@ -137,8 +152,14 @@ export async function loadSearchRowsAndRegistry(input: {
 							env: input.env,
 							userId,
 						})
-						return integrations.filter((entry) =>
-							revealIntegration(entry.connection.credentialId),
+						const clientAccess = input.callerContext.clientAccess ?? null
+						return integrations.filter(
+							(entry) =>
+								revealIntegration(entry.connection.credentialId) &&
+								mcpClientPolicyAllowsIntegration(
+									clientAccess,
+									entry.connection.name,
+								),
 						)
 					},
 				}),

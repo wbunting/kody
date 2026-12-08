@@ -10,9 +10,16 @@ import {
 } from '@tanstack/react-query'
 import { useMatchedPageScope } from '../use-matched-page-scope.ts'
 import {
+	connectedAgentAccessMutationOptions,
 	connectedAgentMutationOptions,
 	type ConnectedAgentRevoke,
 } from '../connected-agent-mutation.ts'
+import {
+	ConnectionAccessEditor,
+	createAccessDraft,
+	summarizeAccess,
+	type McpClientAccessDraft,
+} from './account-connection-access-editor.tsx'
 import { useState, type ReactNode } from 'react'
 import type { CSSObject } from '@emotion/react'
 import { SiteLink } from '../components/site-link.tsx'
@@ -61,18 +68,62 @@ export function useAccountConnectedAgents(
 	)
 	const currentHref = pageLocation.href
 	const [revokeArmed, setRevokeArmed] = useState<string | null>(null)
+	const [editingAccessClientId, setEditingAccessClientId] = useState<
+		string | null
+	>(null)
+	const [accessDraft, setAccessDraft] = useState<McpClientAccessDraft | null>(
+		null,
+	)
 	const mutation = useMutation({
 		mutationKey: ['connectedAgents', actorKey, orgSlug],
 		...connectedAgentMutationOptions(queryClient),
 	})
+	const accessMutation = useMutation({
+		mutationKey: ['connectedAgentAccess', actorKey, orgSlug],
+		...connectedAgentAccessMutationOptions(queryClient),
+	})
 	function revokeAgent(clientId: string) {
 		setRevokeArmed(null)
+		if (editingAccessClientId === clientId) {
+			setEditingAccessClientId(null)
+			setAccessDraft(null)
+		}
 		const isCurrent = capture()
 		mutation.mutate(
 			{ clientId, orgSlug, actorKey },
 			{
 				onSuccess: () => {
 					if (isCurrent()) toast.success('Agent disconnected.')
+				},
+				onError: (error) => {
+					if (isCurrent()) toast.error(error.message)
+				},
+			},
+		)
+	}
+	function saveAccess(clientId: string, intent: 'set-access' | 'clear-access') {
+		const isCurrent = capture()
+		accessMutation.mutate(
+			{
+				clientId,
+				orgSlug,
+				actorKey,
+				intent,
+				...(intent === 'set-access' && accessDraft
+					? { policy: accessDraft }
+					: {}),
+			},
+			{
+				onSuccess: () => {
+					if (isCurrent()) {
+						setEditingAccessClientId(null)
+						setAccessDraft(null)
+						toast.success(
+							intent === 'clear-access'
+								? 'Full access restored.'
+								: 'Connection access updated.',
+						)
+					}
 				},
 				onError: (error) => {
 					if (isCurrent()) toast.error(error.message)
@@ -170,6 +221,8 @@ export function useAccountConnectedAgents(
 										>
 											{group.members.map((agent) => {
 												const revokeIsArmed = revokeArmed === agent.clientId
+												const isEditingAccess =
+													editingAccessClientId === agent.clientId
 												const connectionLabel = connectedAgentConnectionLabel(
 													agent.clientId,
 												)
@@ -219,39 +272,103 @@ export function useAccountConnectedAgents(
 																	fallback="at an unknown time"
 																/>
 															</span>
+															<span
+																data-testid="connection-access-summary"
+																css={{
+																	color: colors.textMuted,
+																	fontSize: typography.fontSize.sm,
+																}}
+															>
+																Access: {summarizeAccess(agent.access)}
+															</span>
 														</span>
-														<Button
-															type="button"
-															aria-label={
-																revokeIsArmed
-																	? `Confirm revoke ${revokeName}`
-																	: `Revoke ${revokeName}`
-															}
-															variant="danger"
-															css={dangerButtonCss}
-															onBlur={() => setRevokeArmed(null)}
-															onClick={() => {
-																if (revokeIsArmed) {
-																	setRevokeArmed(null)
-																	void revokeAgent(agent.clientId)
-																} else setRevokeArmed(agent.clientId)
+														<span
+															css={{
+																display: 'flex',
+																gap: spacing.xs,
+																alignItems: 'center',
+																flexWrap: 'wrap',
 															}}
 														>
-															<span
-																data-swap-label
-																data-active={revokeIsArmed ? undefined : true}
-																aria-hidden={revokeIsArmed ? 'true' : undefined}
+															{initialPayload.accessOptions ? (
+																<Button
+																	type="button"
+																	size="sm"
+																	variant="ghost"
+																	data-testid="edit-connection-access"
+																	aria-expanded={isEditingAccess}
+																	onClick={() => {
+																		if (isEditingAccess) {
+																			setEditingAccessClientId(null)
+																			setAccessDraft(null)
+																		} else {
+																			setEditingAccessClientId(agent.clientId)
+																			setAccessDraft(
+																				createAccessDraft(agent.access),
+																			)
+																		}
+																	}}
+																>
+																	{isEditingAccess ? 'Close' : 'Edit access'}
+																</Button>
+															) : null}
+															<Button
+																type="button"
+																aria-label={
+																	revokeIsArmed
+																		? `Confirm revoke ${revokeName}`
+																		: `Revoke ${revokeName}`
+																}
+																variant="danger"
+																css={dangerButtonCss}
+																onBlur={() => setRevokeArmed(null)}
+																onClick={() => {
+																	if (revokeIsArmed) {
+																		setRevokeArmed(null)
+																		void revokeAgent(agent.clientId)
+																	} else setRevokeArmed(agent.clientId)
+																}}
 															>
-																Revoke
-															</span>
-															<span
-																data-swap-label
-																data-active={revokeIsArmed ? true : undefined}
-																aria-hidden={revokeIsArmed ? undefined : 'true'}
-															>
-																Confirm revoke
-															</span>
-														</Button>
+																<span
+																	data-swap-label
+																	data-active={revokeIsArmed ? undefined : true}
+																	aria-hidden={
+																		revokeIsArmed ? 'true' : undefined
+																	}
+																>
+																	Revoke
+																</span>
+																<span
+																	data-swap-label
+																	data-active={revokeIsArmed ? true : undefined}
+																	aria-hidden={
+																		revokeIsArmed ? undefined : 'true'
+																	}
+																>
+																	Confirm revoke
+																</span>
+															</Button>
+														</span>
+														{isEditingAccess &&
+														accessDraft &&
+														initialPayload.accessOptions ? (
+															<div css={{ gridColumn: '1 / -1' }}>
+																<ConnectionAccessEditor
+																	clientId={agent.clientId}
+																	label={revokeName}
+																	options={initialPayload.accessOptions}
+																	draft={accessDraft}
+																	saving={accessMutation.isPending}
+																	onDraftChange={setAccessDraft}
+																	onSave={() =>
+																		saveAccess(agent.clientId, 'set-access')
+																	}
+																	onReset={() =>
+																		saveAccess(agent.clientId, 'clear-access')
+																	}
+																/>
+															</div>
+														) : null}
 													</li>
 												)
 											})}

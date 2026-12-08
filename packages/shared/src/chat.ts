@@ -12,6 +12,10 @@ import {
 } from 'remix/data-schema'
 import type { OwnerId, PersonId } from './owner-person-ids.ts'
 import {
+	mcpClientAccessPolicySchema,
+	type McpClientAccessPolicy,
+} from './mcp-client-access.ts'
+import {
 	orgRoles,
 	type OrgRole,
 	type RequestContext,
@@ -93,6 +97,11 @@ export const mcpCallerContextSchema = object({
 	 * so event chains stop at the cap. Absent outside resource event runs.
 	 */
 	resourceEventDepth: optional(nullable(number())),
+	/**
+	 * Per-OAuth-client access policy (self-host fork). Set only by `/mcp` auth
+	 * from D1; absent means the full assistant grant.
+	 */
+	clientAccess: optional(nullable(mcpClientAccessPolicySchema)),
 })
 
 type McpUserContextInferred = InferOutput<typeof mcpUserContextSchema>
@@ -140,6 +149,7 @@ export type McpCallerContextWire = Omit<
 	| 'oauthClientId'
 	| 'orgBinding'
 	| 'resourceEventDepth'
+	| 'clientAccess'
 > & {
 	user?: McpUserContext | null
 	profileId?: string | null
@@ -147,6 +157,7 @@ export type McpCallerContextWire = Omit<
 	oauthClientId?: string | null
 	orgBinding?: McpOrgBinding | null
 	resourceEventDepth?: number | null
+	clientAccess?: McpClientAccessPolicy | null
 }
 
 /**

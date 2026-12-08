@@ -64,6 +64,8 @@ import {
 	findStoredCredential,
 	type StoredCredentialLookup,
 } from './stored-credential.ts'
+import { assertMcpClientCanUseIntegration } from '#worker/mcp-client-access/enforce.ts'
+import { getAmbientMcpClientAccess } from '#worker/mcp-client-access/scope.ts'
 
 /** The inject shape with no value: `header Authorization Bearer`. */
 function describeInjectShape(inject: CredentialInject) {
@@ -475,6 +477,10 @@ async function authorizeOauthConnection(
 	const { connection } = found
 	if (connection.expired) throw new CredentialNotFoundError()
 	call.subject.name = connection.name
+	assertMcpClientCanUseIntegration({
+		policy: getAmbientMcpClientAccess(),
+		name: connection.name,
+	})
 	if (connection.scope === 'org') {
 		await authorizeActorUse(call, connection.id, connection.name)
 	} else {

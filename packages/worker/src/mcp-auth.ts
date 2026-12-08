@@ -22,6 +22,7 @@ import { isRecord } from '@kody-internal/shared/is-record.ts'
 import { getAppBaseUrl } from '#worker/app-base-url.ts'
 import { auditDatabaseFromEnv, getRequestIp } from '#worker/audit-log.ts'
 import { buildMcpAuthContextCached } from './mcp-auth-user-context.ts'
+import { loadMcpClientAccess } from './mcp-client-access/service.ts'
 import { evictMcpAuthCache } from '#worker/mcp-auth-cache.ts'
 import {
 	type McpAuthDenialReason,
@@ -591,6 +592,17 @@ export async function handleMcpRequest({
 		await recordRejection('denied', mcpUser.email)
 		return createUnauthorizedResponse(origin, 'invalid_token')
 	}
+	// Per-OAuth-client access policy (self-host fork). Read fresh per request
+	// so edits on /account/connections apply on the next call. A lookup
+	// failure fails closed rather than silently widening to the full grant.
+	const inboundClientIdForPolicy = tokenSummary.grant.clientId?.trim() ?? ''
+	const clientAccess = inboundClientIdForPolicy
+		? await loadMcpClientAccess(env.APP_DB, {
+				userId: mcpUser.userId,
+				clientId: inboundClientIdForPolicy,
+			})
+		: null
+
 	const callerContext = createMcpCallerContext({
 		baseUrl: origin,
 		source: { kind: 'mcp-oauth' },
@@ -598,6 +610,7 @@ export async function handleMcpRequest({
 		user: mcpUser,
 		oauthClientId: tokenSummary.grant.clientId,
 		orgBinding,
+		clientAccess,
 	})
 	context.props = toMcpCallerContextWire(callerContext)
 

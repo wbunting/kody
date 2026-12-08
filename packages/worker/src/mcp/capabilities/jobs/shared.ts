@@ -1,4 +1,6 @@
 import type { OrgPermission } from '@kody-internal/shared/org-permissions.ts'
+import { packageIdFromJobId } from '@kody-internal/shared/jobs/package-job-id.ts'
+import { assertMcpClientCanUsePackage } from '#worker/mcp-client-access/enforce.ts'
 import {
 	authorize,
 	listScopeIncludes,
@@ -614,6 +616,14 @@ export async function runJobNowFromArgs(input: {
 	args: JobRunNowCapabilityInput
 }) {
 	requireMcpUser(input.callerContext)
+	const jobPackageId = packageIdFromJobId(input.args.id)
+	if (jobPackageId) {
+		assertMcpClientCanUsePackage({
+			policy: input.callerContext,
+			packageId: jobPackageId,
+			packageName: jobPackageId,
+		})
+	}
 	await authorizeJob({
 		env: input.env,
 		callerContext: input.callerContext,
@@ -643,6 +653,14 @@ export async function updateJobFromArgs(input: {
 	args: JobUpdateCapabilityInput
 }) {
 	requireMcpUser(input.callerContext)
+	const jobPackageId = packageIdFromJobId(input.args.id)
+	if (jobPackageId) {
+		assertMcpClientCanUsePackage({
+			policy: input.callerContext,
+			packageId: jobPackageId,
+			packageName: jobPackageId,
+		})
+	}
 	await authorizeJob({
 		env: input.env,
 		callerContext: input.callerContext,

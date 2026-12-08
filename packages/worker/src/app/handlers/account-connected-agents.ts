@@ -18,6 +18,17 @@ import type {
 } from '#worker/oauth-grants.ts'
 import { resolveOAuthHelpers } from '#worker/oauth-helpers.ts'
 import { buildMcpServerUrl } from '#worker/onboarding-prompts.ts'
+import type { McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
+import {
+	loadMcpClientAccessOptions,
+	loadMcpClientAccessPoliciesByClientId,
+	sanitizeMcpClientAccessPolicyInput,
+} from '#worker/mcp-client-access/options.ts'
+import {
+	deleteMcpClientAccessPolicy,
+	upsertMcpClientAccessPolicy,
+	type McpClientAccessPolicyInput,
+} from '#worker/mcp-client-access/repo.ts'
 import { ownerIdFromCaller } from '#worker/request-context/owner-id.ts'
 import {
 	personalOrgId,
@@ -61,19 +72,40 @@ export async function loadAccountConnectedAgentsData(input: {
 	instructionsOnly?: boolean
 }): Promise<AccountConnectedAgentsLoaderData> {
 	const { personId, orgId } = connectedAgentsScope(input.user)
-	const agents = input.instructionsOnly
-		? []
-		: (
-				await loadInboundMcpConnectionState(
-					await resolveOAuthHelpers<OAuthGrantListHelpers>(input.env),
-					personId,
-					{ env: input.env, orgId },
-				)
-			).agents
+	if (input.instructionsOnly) {
+		return {
+			ok: true,
+			agents: [],
+			mcpServerUrl: input.user.emailVerified
+				? buildMcpServerUrl({ env: input.env, requestUrl: input.requestUrl })
+				: '',
+		}
+	}
+	const [state, policiesByClientId, accessOptions] = await Promise.all([
+		loadInboundMcpConnectionState(
+			await resolveOAuthHelpers<OAuthGrantListHelpers>(input.env),
+			personId,
+			{ env: input.env, orgId },
+		),
+		// Listing stays available if the access-policy tables are unreadable;
+		// enforcement itself (mcp-auth) fails closed independently.
+		loadMcpClientAccessPoliciesByClientId({
+			env: input.env,
+			userId: input.user.mcpUser.userId,
+		}).catch(() => new Map<string, McpClientAccessPolicy>()),
+		loadMcpClientAccessOptions({
+			env: input.env,
+			ownerId: orgId,
+		}).catch(() => undefined),
+	])
 
 	return {
 		ok: true,
-		agents,
+		agents: state.agents.map((agent) => ({
+			...agent,
+			access: policiesByClientId.get(agent.clientId) ?? null,
+		})),
+		...(accessOptions ? { accessOptions } : {}),
 		mcpServerUrl: input.user.emailVerified
 			? buildMcpServerUrl({ env: input.env, requestUrl: input.requestUrl })
 			: '',
@@ -129,6 +161,16 @@ export async function revokeAccountConnectedAgent({
 			userId: personId,
 		})
 	}
+	// Best-effort: a stale policy row for a revoked client is inert (no
+	// grant can present that client id for this user any more).
+	await Promise.resolve()
+		.then(() =>
+			deleteMcpClientAccessPolicy(env.APP_DB, {
+				userId: user.mcpUser.userId,
+				clientId: clientId.trim(),
+			}),
+		)
+		.catch(() => undefined)
 
 	deferAuditEvent({
 		db: auditDatabaseFromEnv(env),
@@ -141,4 +183,73 @@ export async function revokeAccountConnectedAgent({
 		clientId: clientId,
 	})
 	return operationResult({ ok: true as const })
+}
+
+export async function updateAccountConnectedAgentAccess({
+	request,
+	env,
+	user,
+	clientId,
+	intent,
+	policy,
+}: AgentMutationContext & {
+	clientId: string
+	intent: 'set-access' | 'clear-access'
+	policy?: McpClientAccessPolicyInput
+}) {
+	const trimmedClientId = clientId.trim()
+	if (!trimmedClientId) {
+		return operationResult({ ok: false, error: 'clientId is required.' }, 400)
+	}
+	const helpers = await resolveOAuthHelpers<OAuthGrantListHelpers>(env)
+	const { personId, orgId } = connectedAgentsScope(user)
+	const state = await loadInboundMcpConnectionState(helpers, personId, {
+		env,
+		orgId,
+	})
+	if (!state.agents.some((agent) => agent.clientId === trimmedClientId)) {
+		return operationResult(
+			{ ok: false, error: 'Connected agent not found.' },
+			404,
+		)
+	}
+	if (intent === 'clear-access') {
+		await deleteMcpClientAccessPolicy(env.APP_DB, {
+			userId: user.mcpUser.userId,
+			clientId: trimmedClientId,
+		})
+	} else {
+		if (!policy) {
+			return operationResult({ ok: false, error: 'policy is required.' }, 400)
+		}
+		const options = await loadMcpClientAccessOptions({
+			env,
+			ownerId: orgId,
+		})
+		await upsertMcpClientAccessPolicy(env.APP_DB, {
+			userId: user.mcpUser.userId,
+			clientId: trimmedClientId,
+			policy: sanitizeMcpClientAccessPolicyInput(policy, options),
+		})
+	}
+	deferAuditEvent({
+		db: auditDatabaseFromEnv(env),
+		category: 'oauth',
+		action:
+			intent === 'clear-access'
+				? 'mcp_client_access_clear'
+				: 'mcp_client_access_set',
+		result: 'success',
+		email: user.email,
+		ip: getRequestIp(request) ?? undefined,
+		path: new URL(request.url).pathname,
+		clientId: trimmedClientId,
+	})
+	return operationResult(
+		await loadAccountConnectedAgentsData({
+			env,
+			requestUrl: request.url,
+			user,
+		}),
+	)
 }

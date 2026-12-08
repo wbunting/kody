@@ -592,6 +592,7 @@ export const accountUserDataTargets: ReadonlyArray<UserScopedDataTarget> = [
 	},
 	{ kind: 'user_id', table: 'user_oauth_apps' },
 	{ kind: 'user_id', table: 'mcp_server_settings' },
+	{ kind: 'user_id', table: 'mcp_client_access_policies' },
 	{
 		kind: 'replace_user_column',
 		table: 'mcp_server_settings',

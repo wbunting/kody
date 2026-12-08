@@ -147,6 +147,10 @@ import {
 	dynamicWorkerRuntimeVersion,
 } from '#mcp/dynamic-worker-id.ts'
 import {
+	getAmbientMcpClientAccess,
+	runWithMcpClientAccess,
+} from '#worker/mcp-client-access/scope.ts'
+import {
 	createEvaluationSideEffectTracker,
 	createHostSideEffectProvider,
 	noteSandboxFetchRecordFailures,
@@ -877,6 +881,10 @@ function createStableDynamicWorkerExecutor(input: DynamicWorkerExecutorInput) {
 				userId: input.gatewayProps.userId,
 				storageContext: input.gatewayProps.storageContext,
 				runtimeVersion: dynamicWorkerRuntimeVersion,
+				// The gateway props (and its per-client policy) are bound into the
+				// loaded worker's globalOutbound, so a cached worker must never be
+				// shared across different OAuth client policies (self-host fork).
+				clientAccess: input.gatewayProps.clientAccess ?? null,
 				workerOptions: {
 					compatibilityDate: workerOptions.compatibilityDate,
 					compatibilityFlags: workerOptions.compatibilityFlags,
@@ -1603,6 +1611,9 @@ export function createToolDispatchers(
 	}
 	const capturedEvaluationContext = getDynamicWorkerEvaluationContext()
 	const capturedGrantedPackageIds = grantedSecretAuthorityPackageIds ?? null
+	// Sandbox -> host RPC callbacks do not reliably inherit async-local state,
+	// so re-enter the per-OAuth-client policy explicitly (self-host fork).
+	const capturedClientAccess = getAmbientMcpClientAccess()
 	const dispatchers: Record<string, ToolDispatcher> = {}
 	for (const provider of providers) {
 		const sanitizedFns: Record<
@@ -1632,41 +1643,45 @@ export function createToolDispatchers(
 				const requestedPackageId = boundPackageId
 				return await runWithCapturedDynamicWorkerEvaluationContext(
 					capturedEvaluationContext,
-					async () => {
-						if (!executionState.active) {
-							throw new Error('Execution has already completed.')
-						}
-						if (
-							sideEffects &&
-							!isPlatformOnlyHostSideEffectProvider(provider.name)
-						) {
-							sideEffects.recordDispatcherAttempt()
-						}
-						const invoke = () =>
-							abortSignalToolNames.has(name) ? fn(...args, signal) : fn(...args)
-						// Mirror package-app callCapability: restore grants then
-						// stamp. Without grants, a peeled stamp installs an empty
-						// set and resolveCallerSecretAuthority fails closed.
-						const withStamp = () =>
-							runAsSandboxCall(
-								requestedPackageId
-									? null
-									: {
-											surface: 'hosted',
-											pattern: 'shared_capability',
-											loadedPackageIds: capturedGrantedPackageIds
-												? [...capturedGrantedPackageIds]
-												: null,
-										},
-								() => runWithCurrentSecretAuthority(requestedPackageId, invoke),
-							)
-						return capturedGrantedPackageIds
-							? await runWithSecretAuthorityScope(
-									capturedGrantedPackageIds,
-									withStamp,
+					async () =>
+						await runWithMcpClientAccess(capturedClientAccess, async () => {
+							if (!executionState.active) {
+								throw new Error('Execution has already completed.')
+							}
+							if (
+								sideEffects &&
+								!isPlatformOnlyHostSideEffectProvider(provider.name)
+							) {
+								sideEffects.recordDispatcherAttempt()
+							}
+							const invoke = () =>
+								abortSignalToolNames.has(name)
+									? fn(...args, signal)
+									: fn(...args)
+							// Mirror package-app callCapability: restore grants then
+							// stamp. Without grants, a peeled stamp installs an empty
+							// set and resolveCallerSecretAuthority fails closed.
+							const withStamp = () =>
+								runAsSandboxCall(
+									requestedPackageId
+										? null
+										: {
+												surface: 'hosted',
+												pattern: 'shared_capability',
+												loadedPackageIds: capturedGrantedPackageIds
+													? [...capturedGrantedPackageIds]
+													: null,
+											},
+									() =>
+										runWithCurrentSecretAuthority(requestedPackageId, invoke),
 								)
-							: await withStamp()
-					},
+							return capturedGrantedPackageIds
+								? await runWithSecretAuthorityScope(
+										capturedGrantedPackageIds,
+										withStamp,
+									)
+								: await withStamp()
+						}),
 				)
 			}
 		}

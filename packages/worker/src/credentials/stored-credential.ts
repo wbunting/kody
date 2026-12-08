@@ -20,6 +20,8 @@ import {
 	permissionForUse,
 	type ResolverCall,
 } from './credential-resolver.ts'
+import { assertMcpClientCanUseUserSecret } from '#worker/mcp-client-access/enforce.ts'
+import { getAmbientMcpClientAccess } from '#worker/mcp-client-access/scope.ts'
 
 export type StoredCredentialLookup = {
 	owner: 'org' | 'personal'
@@ -66,6 +68,12 @@ export async function authorizeStoredCredential(
 	}
 	const { found } = lookup
 	call.subject.name = found.name
+	if (found.packageId === null) {
+		assertMcpClientCanUseUserSecret({
+			policy: getAmbientMcpClientAccess(),
+			name: found.name,
+		})
+	}
 	switch (lookup.owner) {
 		case 'org':
 			await authorizeActorUse(call, found.credentialId, found.name)

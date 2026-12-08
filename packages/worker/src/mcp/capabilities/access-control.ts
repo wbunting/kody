@@ -41,11 +41,17 @@ import {
 } from '#worker/d1-retry.ts'
 import { reportInfraHiccup } from '#worker/infra-hiccup-sentry.ts'
 import { deferWork } from '#worker/deferred-work.ts'
+import {
+	mcpClientAccessDeniedMessage,
+	mcpClientPolicyAllowsDomain,
+} from '@kody-internal/shared/mcp-client-access.ts'
+import { resolveEffectiveMcpClientAccess } from '#worker/mcp-client-access/scope.ts'
 
 type CapabilityAccessRequirement = Pick<
 	Capability | CapabilitySpec,
 	'name' | 'requiredRole' | 'requiredPermission' | 'featureFlag'
->
+> &
+	Partial<Pick<Capability | CapabilitySpec, 'domain'>>
 
 export type CallerFeatureFlags = Readonly<Record<FeatureFlagKey, boolean>>
 
@@ -375,11 +381,30 @@ export function siteAccessActorTriggerOf(
 	}
 }
 
+/**
+ * Per-OAuth-client domain gate (self-host fork). The policy comes from the
+ * caller context or, for nested package runs that rebuild their context, the
+ * ambient scope of the enclosing MCP tool call.
+ */
+function callerClientAllowsCapabilityDomain(
+	callerContext: McpCallerContext,
+	capability: CapabilityAccessRequirement,
+) {
+	if (!capability.domain) return true
+	return mcpClientPolicyAllowsDomain(
+		resolveEffectiveMcpClientAccess(callerContext),
+		capability.domain,
+	)
+}
+
 export function callerCanAccessCapability(
 	callerContext: McpCallerContext,
 	capability: CapabilityAccessRequirement,
 	featureFlags?: CallerFeatureFlags | null,
 ) {
+	if (!callerClientAllowsCapabilityDomain(callerContext, capability)) {
+		return false
+	}
 	const requiredRole = capability.requiredRole
 	const requiredPermission = capability.requiredPermission
 	const requiredFeatureFlag = capability.featureFlag
@@ -447,6 +472,14 @@ function describeCapabilityDenial(
 	user: ReturnType<typeof getUserAccessContext>,
 	capability: CapabilityAccessRequirement,
 ): { reason: McpAuthDenialReason; message: string } {
+	if (!callerClientAllowsCapabilityDomain(callerContext, capability)) {
+		return {
+			reason: 'client_policy',
+			message: mcpClientAccessDeniedMessage({
+				what: `capability "${capability.name}" (domain "${capability.domain}")`,
+			}),
+		}
+	}
 	if (!user) {
 		return {
 			reason: 'no_user',

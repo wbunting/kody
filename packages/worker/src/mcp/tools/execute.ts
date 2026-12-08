@@ -48,6 +48,7 @@ import type {
 import { getErrorMessage } from '@kody-internal/shared/error-message.ts'
 import { z } from 'zod'
 import { McpCallerError } from '#mcp/caller-error.ts'
+import { runMcpToolWithClientAccess } from '#worker/mcp-client-access/service.ts'
 import {
 	callerFeatureFlagEvaluationError,
 	callerFeatureFlagEvaluationFailure,
@@ -391,16 +392,20 @@ export async function registerExecuteTool(agent: McpRegistrationAgent) {
 			annotations: executeTool.annotations,
 		},
 		async (args, toolExtra) =>
-			runExecuteToolCall({
-				env: agent.getEnv(),
-				callerContext: agent.getCallerContext(),
-				loopbackExports: agent.getLoopbackExports(),
-				waitUntil: agent.waitUntil?.bind(agent),
-				mcpAgent: agent,
-				detachedWorkLimitMs: agent.detachedWorkLimitMs,
-				args,
-				extra: toolExtra,
-			}),
+			// Per-OAuth-client policy (self-host fork): refresh it for this call,
+			// scope the caller context, and pin it for nested host work.
+			runMcpToolWithClientAccess(agent, (scopedAgent) =>
+				runExecuteToolCall({
+					env: scopedAgent.getEnv(),
+					callerContext: scopedAgent.getCallerContext(),
+					loopbackExports: scopedAgent.getLoopbackExports(),
+					waitUntil: scopedAgent.waitUntil?.bind(scopedAgent),
+					mcpAgent: scopedAgent,
+					detachedWorkLimitMs: scopedAgent.detachedWorkLimitMs,
+					args,
+					extra: toolExtra,
+				}),
+			),
 	)
 }
 

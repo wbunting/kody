@@ -5,6 +5,8 @@
  * vault checks Use on the binding first and the host after the read.
  */
 import type { OwnerId } from '@kody-internal/shared/owner-person-ids.ts'
+import { assertMcpClientCanUseUserSecret } from '#worker/mcp-client-access/enforce.ts'
+import { getAmbientMcpClientAccess } from '#worker/mcp-client-access/scope.ts'
 import { loadPersonalOrgIdForPerson } from '#worker/orgs/personal-org-id.ts'
 import { loadOrgSlug } from '#worker/orgs/owner-emails.ts'
 import {
@@ -380,6 +382,12 @@ export const packageSecretMountResolver: CredentialResolver<'package-secret-moun
 				references: [{ use: 'secret', name: mount.name, scope: null }],
 			})
 			subject.name = mount.name
+			if ((mount.scope ?? 'user') === 'user') {
+				assertMcpClientCanUseUserSecret({
+					policy: getAmbientMcpClientAccess(),
+					name: mount.name,
+				})
+			}
 			const storageContext: StorageContext = {
 				sessionId: callerContext.storageContext?.sessionId ?? null,
 				appId: callerContext.storageContext?.appId ?? null,

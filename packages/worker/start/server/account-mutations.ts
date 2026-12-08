@@ -1372,6 +1372,51 @@ export const revokeConnectedAgent = createServerFn({ method: 'POST' })
 		)
 	})
 
+const connectedAgentAccessModeSchema = z.enum(['all', 'allowlist'])
+
+const connectedAgentAccessPolicySchema = z.object({
+	packageMode: connectedAgentAccessModeSchema,
+	allowedPackageIds: z.array(z.string()),
+	domainMode: connectedAgentAccessModeSchema,
+	allowedDomains: z.array(z.string()),
+	credentialMode: connectedAgentAccessModeSchema,
+	allowedSecretNames: z.array(z.string()),
+	allowedIntegrations: z.array(z.string()),
+	allowedSecretProviders: z.array(z.string()),
+})
+
+export const updateConnectedAgentAccess = createServerFn({ method: 'POST' })
+	.validator(
+		resourceInput.omit({ search: true }).extend({
+			clientId: z.string().trim().min(1),
+			intent: z.enum(['set-access', 'clear-access']),
+			policy: connectedAgentAccessPolicySchema.optional(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		const [
+			{ withWebsiteMutation },
+			{ updateAccountConnectedAgentAccess },
+			{ requireOperationResult },
+		] = await Promise.all([
+			import('./mutation-context.ts'),
+			import('../../src/app/handlers/account-connected-agents.ts'),
+			import('../../src/app/operation-result.ts'),
+		])
+		return withWebsiteMutation(
+			{ scope: data.orgSlug ? { orgSlug: data.orgSlug } : undefined },
+			async (context) =>
+				requireOperationResult(
+					await updateAccountConnectedAgentAccess({
+						...context,
+						clientId: data.clientId,
+						intent: data.intent,
+						policy: data.policy,
+					}),
+				),
+		)
+	})
+
 export const continueMcpAuthorization = createServerFn({ method: 'POST' })
 	.validator(
 		z.object({

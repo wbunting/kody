@@ -118,6 +118,18 @@ import {
 } from '#worker/package-runtime/computed-package-import.ts'
 import { kodyProviderEvaluateBindingName } from '#worker/kody-evaluate-bindings.ts'
 import {
+	mcpClientAccessDeniedMessage,
+	mcpClientPolicyIsRestrictive,
+} from '@kody-internal/shared/mcp-client-access.ts'
+import {
+	assertMcpClientCanUsePackage,
+	McpClientAccessDeniedError,
+} from '#worker/mcp-client-access/enforce.ts'
+import {
+	resolveEffectiveMcpClientAccess,
+	runWithMcpClientAccess,
+} from '#worker/mcp-client-access/scope.ts'
+import {
 	collectLiteralImportSpecifiers,
 	collectModuleImportNodes,
 	getBarePackageNameFromSpecifier,
@@ -439,6 +451,18 @@ export function createWorkflowTools(input: {
 			const request = input.callerContext.request
 			if (!input.callerContext.user || !request) {
 				throw new Error('workflows.create requires an authenticated user.')
+			}
+			// Inline workflows run later outside this request, where the
+			// per-client policy no longer applies. Restricted connections
+			// cannot create them (self-host fork).
+			if (
+				mcpClientPolicyIsRestrictive(
+					resolveEffectiveMcpClientAccess(input.callerContext),
+				)
+			) {
+				throw new McpClientAccessDeniedError(
+					mcpClientAccessDeniedMessage({ what: 'workflows.create' }),
+				)
 			}
 			// Same owner as workflowRunList, runList, and package lookup. Branding
 			// the person id here keyed workflows to an org that is not the
@@ -1030,6 +1054,20 @@ export async function runModuleWithRegistry(
 			name: 'bundle',
 			durationMs: Date.now() - bundleStartedAtMs,
 		})
+		// Per-OAuth-client package gate (self-host fork): ad hoc execute may only
+		// import allowlisted saved packages directly. Package-context runs (saved
+		// package code) are gated where they were invoked, not here.
+		if (!options?.packageContext) {
+			for (const dependency of bundled.dependencies ?? []) {
+				if (dependency.packageId) {
+					assertMcpClientCanUsePackage({
+						policy: callerContext,
+						packageId: dependency.packageId,
+						packageName: dependency.packageName ?? dependency.kodyId,
+					})
+				}
+			}
+		}
 		const conversationId = options?.conversationId?.trim()
 		if (conversationId && actorUserId) {
 			const packageIds = (bundled.dependencies ?? [])
@@ -1371,7 +1409,28 @@ function createComputedPackageImportTools(input: {
 	}
 }
 
+type RunBundledModuleWithRegistryArgs = Parameters<
+	typeof runBundledModuleWithRegistryInScope
+>
+
+/**
+ * Run one bundled module. The per-OAuth-client access policy (self-host fork)
+ * is pinned as ambient host state for the whole run so nested package runs,
+ * capability handlers, and secret resolution that rebuild their own caller
+ * context still enforce it. Nested package runs inherit the ambient policy;
+ * an explicit caller-context policy wins.
+ */
 export async function runBundledModuleWithRegistry(
+	...args: RunBundledModuleWithRegistryArgs
+): ReturnType<typeof runBundledModuleWithRegistryInScope> {
+	const [, callerContext] = args
+	const policy = resolveEffectiveMcpClientAccess(callerContext)
+	return await runWithMcpClientAccess(policy, () =>
+		runBundledModuleWithRegistryInScope(...args),
+	)
+}
+
+async function runBundledModuleWithRegistryInScope(
 	env: Env,
 	callerContext: McpCallerContext,
 	bundle: ExecuteBundle,
@@ -1994,6 +2053,7 @@ export async function runBundledModuleWithRegistry(
 				request: callerContext.request,
 				storageContext: executorStorageContext,
 				grantedSecretAuthorityPackageIds: [...grantedPackageStorageIds],
+				clientAccess: resolveEffectiveMcpClientAccess(callerContext),
 				packageSecretRefKey,
 				executionId: crypto.randomUUID(),
 				credentialClientBinding: credentialClientTools

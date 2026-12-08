@@ -14,6 +14,7 @@ import {
 	type McpStorageContext,
 	type McpUserContext,
 } from '@kody-internal/shared/chat.ts'
+import type { McpClientAccessPolicy } from '@kody-internal/shared/mcp-client-access.ts'
 import {
 	deriveRequestContext,
 	type RequestOrgBinding,
@@ -50,6 +51,7 @@ type McpCallerContextWireInput = {
 		| null
 	/** Resource change event chain depth for a package run (see chat.ts). */
 	resourceEventDepth?: number | null
+	clientAccess?: McpClientAccessPolicy | null
 }
 
 function normalizeWireOrgBinding(
@@ -86,6 +88,7 @@ export function createMcpCallerContextWire(
 		...(input.resourceEventDepth && input.resourceEventDepth > 0
 			? { resourceEventDepth: input.resourceEventDepth }
 			: {}),
+		...(input.clientAccess ? { clientAccess: input.clientAccess } : {}),
 	}
 }
 

@@ -89,6 +89,12 @@ import {
 } from './credential-need-enforcement.ts'
 import { signingCredentialResolver } from './signing-resolver.ts'
 import { urlCredentialResolver } from './url-resolver.ts'
+import {
+	assertMcpClientCanUseIntegration,
+	assertMcpClientCanUseSecretProvider,
+	assertMcpClientCanUseUserSecret,
+} from '#worker/mcp-client-access/enforce.ts'
+import { getAmbientMcpClientAccess } from '#worker/mcp-client-access/scope.ts'
 
 const credentialResolvers: {
 	[U in CredentialUse]: CredentialResolver<U>
@@ -157,6 +163,38 @@ function credentialUseNeedReference(
 	}
 }
 
+function assertAmbientMcpClientCanUseCredential(credential: CredentialTarget) {
+	const policy = getAmbientMcpClientAccess()
+	if (!policy) return
+	switch (credential.use) {
+		case 'secret':
+			if ((credential.scope ?? 'user') === 'user') {
+				assertMcpClientCanUseUserSecret({ policy, name: credential.name })
+			}
+			return
+		case 'provider-secret':
+			assertMcpClientCanUseSecretProvider({
+				policy,
+				provider: credential.provider,
+			})
+			return
+		case 'integration-token':
+		case 'integration-refresh':
+			assertMcpClientCanUseIntegration({ policy, name: credential.name })
+			return
+		case 'package-secret-mount':
+		case 'webhook-secret':
+		case 'mcp-connection':
+		case 'url':
+		case 'login':
+		case 'signing':
+		case 'client-key':
+		case 'client-oauth':
+		case 'client-oauth-refresh':
+			return
+	}
+}
+
 async function resolveWith<U extends CredentialUse>(
 	resolver: CredentialResolver<U>,
 	input: ResolveCredentialInput<CredentialTarget>,
@@ -217,6 +255,7 @@ async function resolveWith<U extends CredentialUse>(
 				references: [reference],
 			})
 		}
+		assertAmbientMcpClientCanUseCredential(credential)
 		const handle = await resolver.resolve({ input, credential, subject })
 		await handle.authorize()
 		result = await handle.apply()
