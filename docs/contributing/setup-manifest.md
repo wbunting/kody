@@ -220,6 +220,9 @@ with `CLOUDFLARE_ENV=test`. Required locally:
 - `OIDC_SIGNING_KEY_ID` and `OIDC_SIGNING_PRIVATE_KEY_PEM` (PKCS#8 RSA, from
   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out oidc.pem`).
   Local uses the example key; production sets its own.
+- `ACCOUNT_REGISTRATION` (optional; set to `closed` for private/self-hosted
+  deployments after provisioning accounts out of band. Existing accounts keep
+  working, while password signup and social-login account creation are blocked.)
 
 Everything else is optional or deploy-set: origin and domains (`APP_BASE_URL`,
 `PACKAGE_APP_*`, email domains), Sentry, Fathom, YouTube, Cloudflare API,

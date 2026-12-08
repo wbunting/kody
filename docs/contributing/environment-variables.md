@@ -138,6 +138,16 @@ never by hand, before enabling `execution-contexts`.
 There are no GitHub-specific vars. Sandboxed `fetch` uses stored credentials via
 `credential(key).fetch` with per-secret host allowlists.
 
+## Account registration policy
+
+Optional Worker var:
+
+- `ACCOUNT_REGISTRATION` — set to the exact value `closed` for a private or
+  self-hosted deployment that provisions accounts out of band. Existing password
+  and social-login accounts can still sign in and connect providers; password
+  signup and social-login account creation return a controlled closed-
+  registration response. Leave unset for the normal open-signup behavior.
+
 ## Social login (GitHub / Google / X / Discord)
 
 `{GITHUB,GOOGLE,X,DISCORD}_CLIENT_{ID,SECRET}`: a button renders only when both

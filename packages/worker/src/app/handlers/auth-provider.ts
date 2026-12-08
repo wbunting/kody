@@ -13,6 +13,7 @@ import {
 	readOauthLoginState,
 	setOauthLoginStateSecret,
 } from '#app/oauth-login-state.ts'
+import { isAccountRegistrationClosed } from '#app/account-registration.ts'
 import {
 	createOauthPendingSignupCookie,
 	setOauthPendingSignupSecret,
@@ -756,6 +757,10 @@ export function createAuthProviderCallbackHandler(env: Env) {
 		// 4. New account. Reject addresses we would not store, then park the
 		// verified provider identity so the person chooses a permanent
 		// username before any user row is written.
+		if (isAccountRegistrationClosed(env)) {
+			return fail('registration-closed', 'registration_closed')
+		}
+
 		const emailDecision = await assessAccountEmail(email, {
 			allowExampleDomain: isNonProductionRuntime(env),
 		})

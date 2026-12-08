@@ -87,6 +87,7 @@ function createAuthTestContext(
 		sentryEnvironment?: 'test' | 'preview' | 'production'
 		hardBouncedEmail?: string
 		verificationCapExhausted?: boolean
+		accountRegistration?: string
 	} = {},
 ) {
 	const testDb = createTestDb({
@@ -99,6 +100,7 @@ function createAuthTestContext(
 		COOKIE_SECRET: testCookieSecret,
 		APP_DB: testDb.db,
 		SENTRY_ENVIRONMENT: sentryEnvironment,
+		ACCOUNT_REGISTRATION: options.accountRegistration,
 		// Production refuses public forms without Turnstile; tests that set
 		// production still exercise auth past the protection gate.
 		...(sentryEnvironment === 'production'
@@ -895,4 +897,21 @@ test('signup refuses hard-bounced recipients and over-cap addresses before creat
 	expect(capBody.error).toContain('5 verification emails')
 	expect(capBody.error).toContain('24 hours')
 	expect(capped.testDb.users.size).toBe(0)
+})
+
+test('closed registration rejects signup before creating an account', async () => {
+	const context = createAuthTestContext({ accountRegistration: 'closed' })
+	const response = await context.request({
+		email: 'blocked@example.com',
+		username: 'blocked-user',
+		password: 'password123',
+		mode: 'signup',
+	})
+
+	expect(response.status).toBe(403)
+	expect(await response.json()).toEqual({
+		error: 'Account registration is closed.',
+	})
+	expect(context.testDb.users.has('blocked@example.com')).toBe(false)
+	expectAuthAudit('signup', 'failure', { reason: 'registration_closed' })
 })

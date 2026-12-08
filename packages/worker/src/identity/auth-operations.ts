@@ -3,6 +3,7 @@ import { personalOrgIdFromUserRow } from '#worker/orgs/personal-org-id.ts'
 import { reportHandledError } from '#worker/outbound/typed-failure.ts'
 import { findSoftDeletedAccountsHoldingEmail } from '#worker/identity/deleted-account-identity-release.ts'
 import { createDeletedAccountReleaseVerification } from '#app/email-claim-release.ts'
+import { isAccountRegistrationClosed } from '#app/account-registration.ts'
 import { authOperationResult } from './auth-operation-result.ts'
 import { isUsablePasswordHash } from '#worker/identity/usable-password.ts'
 import {
@@ -216,6 +217,22 @@ export async function authenticateWebsite({
 		return authOperationResult(
 			{ error: 'Email, password, and mode are required.' },
 			{ status: 400 },
+		)
+	}
+	if (normalizedMode === 'signup' && isAccountRegistrationClosed(env)) {
+		deferAuditEvent({
+			db: auditDatabaseFromEnv(env),
+			category: 'auth',
+			action: 'signup',
+			result: 'failure',
+			email: normalizedEmail,
+			ip: requestIp,
+			path: url.pathname,
+			reason: 'registration_closed',
+		})
+		return authOperationResult(
+			{ error: 'Account registration is closed.' },
+			{ status: 403 },
 		)
 	}
 	if (normalizedMode === 'signup') {

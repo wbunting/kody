@@ -30,6 +30,7 @@ export const oauthLoginErrorMessages = {
 		'That email domain does not accept mail. Check the domain or use a different address.',
 	'email-claimed': formerEmailClaimedSignupMessage,
 	'account-error': 'We could not create your account. Please try again.',
+	'registration-closed': 'Account registration is closed.',
 	'rate-limited': 'Too many sign-in attempts. Please try again later.',
 } as const
 

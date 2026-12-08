@@ -1442,3 +1442,48 @@ test('claiming a guest with GitHub emits one user.guest_claimed and no user.crea
 	// Converting the guest into a new verified account sends the founder welcome once.
 	expect(lifecycleMocks.scheduleFounderWelcomeEmail).toHaveBeenCalledTimes(1)
 })
+
+test('closed registration blocks OAuth account creation but existing connections still sign in', async () => {
+	const closedSignup = createMigratedDb()
+	const closedSignupEnv = createAppEnv(closedSignup.db, {
+		ACCOUNT_REGISTRATION: 'closed',
+	})
+	mockGithubProfileExchange('blocked-oauth@example.com')
+	const { response: closedCallback } = await completeProviderFlow(
+		closedSignupEnv,
+		'github',
+	)
+	expect(closedCallback.status).toBe(302)
+	expect(new Headers(closedCallback.headers).get('Location')).toBe(
+		'/login?oauthError=registration-closed',
+	)
+	expect(countRows(closedSignup.sqlite, 'users')).toBe(0)
+
+	const existing = createMigratedDb()
+	const openEnv = createAppEnv(existing.db)
+	mockGithubProfileExchange('existing-oauth@example.com', 99003)
+	const { response: openCallback } = await completeProviderFlow(
+		openEnv,
+		'github',
+	)
+	expect(openCallback.status).toBe(302)
+	const completed = await completePendingFromCallback(
+		openEnv,
+		openCallback,
+		'existing-oauth',
+	)
+	expect(completed.status).toBe(200)
+	expect(countRows(existing.sqlite, 'users')).toBe(1)
+
+	const closedEnv = createAppEnv(existing.db, {
+		ACCOUNT_REGISTRATION: 'closed',
+	})
+	mockGithubProfileExchange('existing-oauth@example.com', 99003)
+	const { response: signInCallback } = await completeProviderFlow(
+		closedEnv,
+		'github',
+	)
+	expect(signInCallback.status).toBe(302)
+	expect(new Headers(signInCallback.headers).get('Location')).toBe('/account')
+	expect(countRows(existing.sqlite, 'users')).toBe(1)
+})

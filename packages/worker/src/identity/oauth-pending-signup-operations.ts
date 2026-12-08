@@ -1,4 +1,5 @@
 import { timingSafeEqualString } from '@kody-internal/shared/timing-safe.ts'
+import { isAccountRegistrationClosed } from '#app/account-registration.ts'
 import { authOperationResult } from './auth-operation-result.ts'
 import { createOauthSignupAccount } from './oauth-signup-account.ts'
 import {
@@ -73,6 +74,26 @@ export async function completeOauthPendingSignup({
 				code: 'already_signed_in',
 			},
 			{ status: 400, headers: { 'Set-Cookie': clearPending } },
+		)
+	}
+
+	if (isAccountRegistrationClosed(env)) {
+		deferAuditEvent({
+			db: auditDatabaseFromEnv(env),
+			category: 'auth',
+			action: 'oauth_signup',
+			result: 'failure',
+			ip: requestIp,
+			path: url.pathname,
+			reason: 'registration_closed',
+		})
+		return authOperationResult(
+			{
+				ok: false as const,
+				error: 'Account registration is closed.',
+				code: 'registration_closed' as const,
+			},
+			{ status: 403, headers: { 'Set-Cookie': clearPending } },
 		)
 	}
 
