@@ -299,12 +299,13 @@ const signedInUser = {
 async function getSearchHandler(
 	user: typeof signedInUser | null = signedInUser,
 	callerContext: unknown = { baseUrl: 'https://example.com', user },
+	bindings: Record<string, unknown> = {},
 ) {
 	const registerTool = vi.fn()
 	const state: Record<string, unknown> = {}
 	await registerSearchTool({
 		server: { registerTool } as never,
-		getEnv: vi.fn(() => ({ APP_DB: {} })),
+		getEnv: vi.fn(() => ({ APP_DB: {}, ...bindings })),
 		getCallerContext: vi.fn(() => callerContext),
 		state,
 		setState: vi.fn((nextState: typeof state) => {
@@ -1038,6 +1039,34 @@ test('integration entity detail enriches related packages without bloating ranke
 			}),
 		],
 	})
+})
+
+test('a configured vault search tolerates local binding contention beyond the hosted budget', async () => {
+	const handler = await getSearchHandler(signedInUser, undefined, {
+		OBSIDIAN_MEMORY: {},
+		OBSIDIAN_MEMORY_OWNER: signedInUser.userId,
+	})
+	const summary = memorySummary('vault-1', 'Opted-in project')
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+	try {
+		mockModule.loadRelevantMemoriesForTool.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					setTimeout(
+						() => resolve(summary),
+						SEARCH_MEMORY_ENRICHMENT_BUDGET_MS + 500,
+					)
+				}),
+		)
+		const result = handler({
+			query: 'search docs',
+			conversationId: 'conv-vault-memory',
+		})
+		await vi.advanceTimersByTimeAsync(SEARCH_MEMORY_ENRICHMENT_BUDGET_MS + 500)
+		expect(resultOf(await result).memories?.surfaced[0]?.id).toBe('vault-1')
+	} finally {
+		vi.useRealTimers()
+	}
 })
 
 test('search tool memory enrichment: structured context, timeout, and rejection stay off the critical path', async () => {

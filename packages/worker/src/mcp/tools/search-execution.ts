@@ -324,6 +324,15 @@ export async function executeSearchList(
 			? await settleSearchMemoryEnrichment({
 					promise: memoryEnrichmentPromise,
 					launchedAtMs: memoryEnrichmentLaunchedAtMs,
+					// A local Miniflare binding shares the worker's event loop with
+					// concurrent catalog ranking. Keep the hosted budget unchanged.
+					budgetMs:
+						input.env.OBSIDIAN_MEMORY &&
+						input.callerContext.user &&
+						personalOrgIdForPerson(input.callerContext.user) ===
+							input.env.OBSIDIAN_MEMORY_OWNER
+							? 4_000
+							: undefined,
 				})
 			: ({
 					warnings: [],
