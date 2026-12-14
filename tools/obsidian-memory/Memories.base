@@ -1,0 +1,43 @@
+filters:
+  and:
+    - 'file.ext == "md"'
+    - 'note["agent-memory"] == true'
+    - 'note["memory-status"] != "deleted"'
+    - 'type != "memory" || status != "deleted"'
+properties:
+  file.name:
+    displayName: Memory
+  file.mtime:
+    displayName: Edited
+  file.links:
+    displayName: Related notes
+views:
+  - type: table
+    name: All memories
+    order: [file.name, category, tags, file.links, file.mtime]
+  - type: table
+    name: Recently learned
+    order: [file.name, created, file.mtime, category]
+    sort:
+      - property: created
+        direction: DESC
+  - type: table
+    name: Preferences
+    filters: 'category == "preference" || category == "workflow"'
+    order: [file.name, summary, file.links]
+  - type: table
+    name: Decisions
+    filters: 'category == "decision"'
+    order: [file.name, summary, file.links]
+  - type: table
+    name: Project context
+    filters: 'category == "project" || file.inFolder("01 - Projects")'
+    order: [file.name, file.links, file.mtime]
+  - type: table
+    name: Needs review
+    filters: 'note["needs-review"] == true || file.mtime < now() - duration("180d")'
+    order: [file.name, file.mtime, category]
+  - type: table
+    name: Orphaned
+    filters: 'file.links.isEmpty() && file.backlinks.isEmpty()'
+    order: [file.name, category, tags]

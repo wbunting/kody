@@ -13,7 +13,7 @@ import {
 	deriveOnboardingChecklist,
 	readOnboardingChecklistDismissed,
 } from '#mcp/onboarding-checklist.ts'
-import { listMemoriesByUserId } from '#mcp/memory/repo.ts'
+import { listPersonalMemories } from '#mcp/memory/obsidian.ts'
 import { listSecrets } from '#mcp/secrets/service.ts'
 import { getCachedMcpClientHubServers } from '#worker/mcp-client/hub-client.ts'
 import type { McpClientHubSnapshot } from '#worker/mcp-client/types.ts'
@@ -288,7 +288,7 @@ export async function collectWaitingSignals(input: {
 			env.APP_DB,
 			user.actorStableUserId ?? user.stableUserId,
 		),
-		probeHasMemory(env.APP_DB, user.stableUserId),
+		probeHasMemory(env, user.stableUserId),
 		readOfficialDiscordMembershipForUser({
 			env,
 			userId: user.userId,
@@ -740,9 +740,9 @@ function activationStamp(
 	return row ? Boolean(row[column]) : null
 }
 
-async function probeHasMemory(db: D1Database, userId: OwnerId) {
+async function probeHasMemory(env: WaitingEnv, userId: OwnerId) {
 	try {
-		const rows = await listMemoriesByUserId(db, userId, { limit: 1 })
+		const rows = await listPersonalMemories(env, userId, { limit: 1 })
 		return rows.length > 0
 	} catch (error) {
 		reportHandledError('probe-has-memory-read', error)

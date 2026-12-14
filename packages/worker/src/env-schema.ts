@@ -247,6 +247,9 @@ export const EnvSchema = object({
 		'Missing MCP_CLIENT_HUB binding for user-added MCP server connections.',
 	),
 	RUNTIME_WORKER: optionalFetcherSchema,
+	// Optional local Miniflare service binding. Never exposed to package code.
+	OBSIDIAN_MEMORY: optionalFetcherSchema,
+	OBSIDIAN_MEMORY_OWNER: optionalNonEmptyStringSchema,
 	APP_BASE_URL: optionalUrlStringSchema,
 	// Comma-separated legacy app hostnames the Worker keeps serving alongside
 	// the canonical `APP_BASE_URL` host during a domain migration. The deploy

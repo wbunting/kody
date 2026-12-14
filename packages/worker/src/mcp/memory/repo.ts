@@ -415,6 +415,7 @@ export async function searchMemoryMetadata(
 	userId: string,
 	query: string,
 	preferredIds: ReadonlyArray<string>,
+	vaultRows?: Array<McpMemoryRow>,
 ): Promise<
 	Array<{ id: string; subject: string; category: string | null; tags: string }>
 > {
@@ -431,19 +432,32 @@ export async function searchMemoryMetadata(
 	// Scan metadata in bounded keyset pages so SQL's ASCII-only LIKE and a
 	// recency cutoff cannot discard the ranker's best normalized matches.
 	while (true) {
-		const after = cursor
-			? 'AND (updated_at < ? OR (updated_at = ? AND id < ?))'
-			: ''
-		const statement = db.prepare(
-			`SELECT id, subject, category, tags_json AS tags, updated_at FROM mcp_memories WHERE user_id = ? AND deleted_at IS NULL AND status IN ('active', 'archived') ${after} ORDER BY updated_at DESC, id DESC LIMIT 200`,
-		)
-		const { results } = await statement
-			.bind(
-				userId,
-				...(cursor ? [cursor.updated_at, cursor.updated_at, cursor.id] : []),
+		let rows: Array<Row>
+		if (vaultRows) {
+			rows = vaultRows.map(
+				({ id, subject, category, tags_json, updated_at }) => ({
+					id,
+					subject,
+					category,
+					tags: tags_json,
+					updated_at,
+				}),
 			)
-			.all<Row>()
-		const rows = results ?? []
+		} else {
+			const after = cursor
+				? 'AND (updated_at < ? OR (updated_at = ? AND id < ?))'
+				: ''
+			const statement = db.prepare(
+				`SELECT id, subject, category, tags_json AS tags, updated_at FROM mcp_memories WHERE user_id = ? AND deleted_at IS NULL AND status IN ('active', 'archived') ${after} ORDER BY updated_at DESC, id DESC LIMIT 200`,
+			)
+			const { results } = await statement
+				.bind(
+					userId,
+					...(cursor ? [cursor.updated_at, cursor.updated_at, cursor.id] : []),
+				)
+				.all<Row>()
+			rows = results ?? []
+		}
 		for (const row of rows) {
 			const score = commandTextScore(
 				row.subject,
@@ -461,7 +475,7 @@ export async function searchMemoryMetadata(
 					b.row.id.localeCompare(a.row.id),
 			)
 			.slice(0, 200)
-		if (rows.length < 200) break
+		if (vaultRows || rows.length < 200) break
 		cursor = rows[rows.length - 1]
 	}
 	return best.map(({ row: { updated_at: _updated, ...row } }) => row)

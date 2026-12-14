@@ -1,0 +1,13 @@
+--- a/selfhost-serve.mjs
++++ b/selfhost-serve.mjs
+@@ -231,3 +231,7 @@
+-		workers.push(w.options, ...w.external)
+-	}
+-	const mf = new Miniflare(
++		workers.push(w.options, ...w.external)
++	}
++	const { bindObsidianMemory } = await import('./tools/obsidian-memory/vault.ts')
++	const memoryVault = await bindObsidianMemory(workers)
++	if (memoryVault) instances.push({ dispose: () => memoryVault.close() })
++
++	const mf = new Miniflare(

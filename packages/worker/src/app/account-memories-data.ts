@@ -2,10 +2,8 @@ import type { OwnerId } from '@kody-internal/shared/owner-person-ids.ts'
 import { ownerIdFromCaller } from '#worker/request-context/owner-id.ts'
 import type { readAuthenticatedAppUser } from '#app/authenticated-user.ts'
 import { parseJsonStringArray } from '@kody-internal/shared/json-parsing.ts'
-import {
-	listMemoriesByUserId,
-	listMemoriesByUserIdPage,
-} from '#mcp/memory/repo.ts'
+import { listMemoriesByUserIdPage } from '#mcp/memory/repo.ts'
+import { listPersonalMemories, memoryVault } from '#mcp/memory/obsidian.ts'
 import { getMemory } from '#mcp/memory/service.ts'
 import type {
 	McpMemoryRow,
@@ -181,10 +179,10 @@ export async function loadAccountMemoriesData(input: {
 	const { query, includeDeleted, selectedMemoryId } = input
 	const statuses = memoryStatusesForExport(includeDeleted)
 
-	const rows = await listMemoriesByUserId(input.env.APP_DB, userId, {
+	const rows = await listPersonalMemories(input.env, userId, {
 		includeDeleted,
 		statuses,
-		limit: 100,
+		limit: memoryVault(input.env, userId) ? undefined : 100,
 	})
 	const memories = rows
 		.map((row) =>
@@ -253,16 +251,23 @@ export async function loadAccountMemoriesExport(input: {
 	})
 	const statuses = memoryStatusesForExport(input.includeDeleted)
 	const memories: Array<AccountMemoryDetail> = []
+	const vault = memoryVault(input.env, userId)
 	let afterId: string | null = null
 	while (true) {
-		const rows = await listMemoriesByUserIdPage({
-			db: input.env.APP_DB,
-			userId,
-			afterId,
-			statuses,
-			includeDeleted: input.includeDeleted,
-			limit: accountMemoriesExportPageSize,
-		})
+		const rows: Array<McpMemoryRow> = vault
+			? await vault.list({
+					afterId: afterId ?? '',
+					includeDeleted: input.includeDeleted,
+					limit: accountMemoriesExportPageSize,
+				})
+			: await listMemoriesByUserIdPage({
+					db: input.env.APP_DB,
+					userId,
+					afterId,
+					statuses,
+					includeDeleted: input.includeDeleted,
+					limit: accountMemoriesExportPageSize,
+				})
 		for (const row of rows) {
 			memories.push(toExportItem(row))
 		}

@@ -1,3 +1,4 @@
+import { vaultReadOnly } from '#mcp/memory/obsidian.ts'
 import { z } from 'zod'
 import { defineDomainCapability } from '#mcp/capabilities/define-domain-capability.ts'
 import { capabilityDomainNames } from '#mcp/capabilities/domain-metadata.ts'
@@ -89,8 +90,10 @@ export const metaMemorySearchCapability = defineDomainCapability(
 					last_accessed_at: match.lastAccessedAt,
 					deleted_at: match.deletedAt,
 					score: match.score,
-					can_mutate: true,
-					mutation_guidance: memorySearchMutationGuidance,
+					can_mutate: !match.readOnly,
+					mutation_guidance: match.readOnly
+						? vaultReadOnly
+						: memorySearchMutationGuidance,
 				})),
 				warning: verifyFirstWarning,
 			}

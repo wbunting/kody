@@ -57,6 +57,7 @@ type MemoryMetadata = {
 export type MemoryRecord = MemoryMetadata
 
 type MemorySearchHit = MemoryMetadata & {
+	readOnly?: boolean
 	score: number
 	lexicalRank?: number
 	vectorRank?: number

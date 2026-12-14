@@ -1,3 +1,4 @@
+import { memoryVault, vaultReadOnly } from './obsidian.ts'
 import { memoryState } from './memory-state.ts'
 import type { OwnerId } from '@kody-internal/shared/owner-person-ids.ts'
 import { getErrorMessage } from '@kody-internal/shared/error-message.ts'
@@ -184,6 +185,11 @@ export async function acknowledgeSurfacedMemories(input: {
 				new Set(input.memoryIds.filter((id) => id.trim().length > 0)),
 			)
 			if (memoryIds.length === 0) return
+			const vault = memoryVault(input.env, input.userId)
+			if (vault) {
+				await vault.ack(input.conversationId, memoryIds)
+				return
+			}
 			const expiresAt = new Date(
 				Date.now() + defaultSuppressionTtlMs,
 			).toISOString()
@@ -211,9 +217,15 @@ export async function upsertMemory(input: MemoryUpsertInput): Promise<{
 		async write() {
 			const normalized = normalizeMemoryPayload(input)
 			const now = new Date().toISOString()
-			const existing = input.memoryId
-				? await getMemoryById(input.env.APP_DB, input.userId, input.memoryId)
-				: null
+			const vault = memoryVault(input.env, input.userId)
+			const entry =
+				input.memoryId && vault ? await vault.get(input.memoryId) : null
+			if (entry && !entry.managed) throw new Error(vaultReadOnly)
+			const existing = vault
+				? entry?.row
+				: input.memoryId
+					? await getMemoryById(input.env.APP_DB, input.userId, input.memoryId)
+					: null
 			if (input.memoryId && !existing) {
 				throw new Error(getMemoryMutationNotFoundMessage(input.memoryId))
 			}
@@ -287,7 +299,9 @@ export async function upsertMemory(input: MemoryUpsertInput): Promise<{
 			})
 
 			const fields = existing ? changedMemoryFields(existing, row) : []
-			if (existing) {
+			if (vault) {
+				await vault.save(row, entry?.revision ?? null)
+			} else if (existing) {
 				if (memoryState.is(existing.status)) memoryState.parse(row.status)
 				const updated = await updateMemory(
 					input.env.APP_DB,
@@ -326,32 +340,34 @@ export async function upsertMemory(input: MemoryUpsertInput): Promise<{
 				})
 			}
 
-			try {
-				await upsertMemoryVector(input.env as Env, {
-					memoryId: row.id,
-					userId: input.userId,
-					category: row.category,
-					status: row.status,
-					embedText: buildMemoryEmbedText({
-						category: row.category,
-						subject: row.subject,
-						summary: row.summary,
-						details: row.details,
-						tags: normalized.tags,
-						dedupeKey: row.dedupe_key,
-					}),
-				})
-			} catch (error) {
-				console.warn(
-					'memory-vector-sync-failed',
-					memoryVectorSyncLogFields({
-						operation: 'upsert',
+			if (!vault) {
+				try {
+					await upsertMemoryVector(input.env as Env, {
 						memoryId: row.id,
 						userId: input.userId,
 						category: row.category,
-						error,
-					}),
-				)
+						status: row.status,
+						embedText: buildMemoryEmbedText({
+							category: row.category,
+							subject: row.subject,
+							summary: row.summary,
+							details: row.details,
+							tags: normalized.tags,
+							dedupeKey: row.dedupe_key,
+						}),
+					})
+				} catch (error) {
+					console.warn(
+						'memory-vector-sync-failed',
+						memoryVectorSyncLogFields({
+							operation: 'upsert',
+							memoryId: row.id,
+							userId: input.userId,
+							category: row.category,
+							error,
+						}),
+					)
+				}
 			}
 
 			const warnings =
@@ -380,13 +396,33 @@ export async function deleteMemory(
 		stableUserId: input.userId,
 		env: input.env,
 		async write() {
-			const existing = await getMemoryById(
-				input.env.APP_DB,
-				input.userId,
-				input.memoryId,
-				{ includeDeleted: input.force === true },
-			)
-			if (!existing) return null
+			const vault = memoryVault(input.env, input.userId)
+			const entry = vault ? await vault.get(input.memoryId) : null
+			if (entry && !entry.managed) throw new Error(vaultReadOnly)
+			const existing = vault
+				? entry?.row
+				: await getMemoryById(input.env.APP_DB, input.userId, input.memoryId, {
+						includeDeleted: input.force === true,
+					})
+			if (!existing || (!input.force && existing.deleted_at)) return null
+			const now = new Date().toISOString()
+			const deletedRow = {
+				...existing,
+				status: 'deleted' as const,
+				deleted_at: now,
+				updated_at: now,
+			}
+			if (vault && entry) {
+				if (input.force) await vault.remove(existing.id, entry.revision)
+				else await vault.save(deletedRow, entry.revision)
+				await recordMemoryAudit(input.audit, {
+					orgId: input.userId,
+					memoryId: existing.id,
+					subject: existing.subject,
+					action: memoryAuditActions.deleted,
+				})
+				return toMemoryRecord(input.force ? existing : deletedRow)
+			}
 
 			if (input.force) {
 				const deleted = await deleteMemoryRow(
@@ -423,7 +459,6 @@ export async function deleteMemory(
 				return toMemoryRecord(existing)
 			}
 
-			const now = new Date().toISOString()
 			const updated = await updateMemory(
 				input.env.APP_DB,
 				input.userId,
@@ -452,12 +487,6 @@ export async function deleteMemory(
 				})
 			}
 
-			const deletedRow = {
-				...existing,
-				status: 'deleted' as const,
-				deleted_at: now,
-				updated_at: now,
-			}
 			try {
 				await upsertMemoryVector(input.env as Env, {
 					memoryId: deletedRow.id,
@@ -493,12 +522,13 @@ export async function deleteMemory(
 export async function getMemory(
 	input: MemoryGetInput,
 ): Promise<MemoryRecord | null> {
-	const row = await getMemoryById(
-		input.env.APP_DB,
-		input.userId,
-		input.memoryId,
-		{ includeDeleted: input.includeDeleted },
-	)
+	const vault = memoryVault(input.env, input.userId)
+	const row = vault
+		? (await vault.get(input.memoryId))?.row
+		: await getMemoryById(input.env.APP_DB, input.userId, input.memoryId, {
+				includeDeleted: input.includeDeleted,
+			})
+	if (row?.deleted_at && !input.includeDeleted) return null
 	return row ? toMemoryRecord(row) : null
 }
 
@@ -520,6 +550,29 @@ export async function searchMemoryRecords(input: MemorySearchInput): Promise<{
 	const targetLimit = normalizeLimit(input.limit)
 	const category = normalizeOptionalString(input.category, maxCategoryLength)
 
+	const vault = memoryVault(input.env, input.userId)
+	if (vault) {
+		const result = await vault.search({
+			query,
+			category,
+			limit: targetLimit,
+			includeDeleted: input.includeDeleted,
+			ids: input.scope.kind === 'granted' ? [...input.scope.ids] : undefined,
+			conversationId: input.includeSuppressedInConversation
+				? undefined
+				: (input.conversationId ?? undefined),
+		})
+		return {
+			query,
+			offline: true,
+			suppressedCount: result.suppressedCount,
+			matches: result.hits.map(({ row, score, managed }) => ({
+				...toMemoryRecord(row),
+				score,
+				readOnly: !managed,
+			})),
+		}
+	}
 	let rows: Array<McpMemoryRow>
 	let vectorRanked: Array<MemoryVectorHit> | undefined
 	if (input.scope.kind === 'granted') {
@@ -661,7 +714,8 @@ export async function surfaceRelevantMemories(
 	suppressedCount: number
 	retrievalQuery: string
 }> {
-	await pruneExpiredConversationSuppressions(input.env.APP_DB)
+	if (!memoryVault(input.env, input.userId))
+		await pruneExpiredConversationSuppressions(input.env.APP_DB)
 	const result = await searchMemoryRecords({
 		env: input.env,
 		userId: input.userId,

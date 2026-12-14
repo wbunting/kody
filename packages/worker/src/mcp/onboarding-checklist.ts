@@ -3,7 +3,7 @@ import {
 	readCurrentEntitlementResourceUsage,
 	type EntitlementUsageEnv,
 } from '#worker/entitlements/service.ts'
-import { listMemoriesByUserId } from '#mcp/memory/repo.ts'
+import { listPersonalMemories } from '#mcp/memory/obsidian.ts'
 import {
 	userHasFirstExecute,
 	userHasFirstSearch,
@@ -58,7 +58,7 @@ export async function loadOnboardingAccessWin(
 			)
 			return false
 		}),
-		listMemoriesByUserId(env.APP_DB, userId, { limit: 1 })
+		listPersonalMemories(env, userId, { limit: 1 })
 			.then((rows) => rows.length > 0)
 			.catch((memoryError: unknown) => {
 				reportHandledError('load-onboarding-access-win-memories', memoryError)
@@ -94,7 +94,7 @@ export async function loadOnboardingAccessWinMemorySubject(
 	userId: OwnerId,
 ): Promise<string | null> {
 	try {
-		const rows = await listMemoriesByUserId(env.APP_DB, userId, {
+		const rows = await listPersonalMemories(env, userId, {
 			statuses: ['active'],
 			limit: 1,
 		})

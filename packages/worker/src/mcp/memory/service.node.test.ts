@@ -820,6 +820,101 @@ test('rankMemoryVectorIdsWithin orders by similarity and drops other owners', as
 	expect(ranked[0]?.score).toBeCloseTo(1)
 })
 
+test('the vault replaces D1 content for one owner across CRUD, verification and automatic retrieval', async () => {
+	const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+	const { tmpdir } = await import('node:os')
+	const { join } = await import('node:path')
+	const { openVault } =
+		await import('../../../../../tools/obsidian-memory/vault.ts')
+	const root = mkdtempSync(join(tmpdir(), 'kody-memory-'))
+	const userId = ownerIdFromStored('a'.repeat(64))
+	writeFileSync(
+		join(root, 'Project.md'),
+		'---\nagent-memory: true\nmemory-id: project\n---\nPrivate details',
+	)
+	const vault = await openVault(root, userId)
+	try {
+		const db = createMemoryTestDb()
+		const runtime = {
+			...env(db.db),
+			OBSIDIAN_MEMORY_OWNER: userId,
+			OBSIDIAN_MEMORY: {
+				fetch: (url: string, init: RequestInit) =>
+					vault.fetch(new Request(url, init)),
+			},
+		}
+		const base = {
+			env: runtime,
+			userId,
+			audit: null,
+			scope: { kind: 'all' as const },
+		}
+		const candidate = {
+			subject: 'Linear routing',
+			summary: 'Use the work workspace',
+			tags: ['linear'],
+		}
+		const { memory } = await upsertMemory({ ...base, ...candidate })
+		const memoryId = memory.id
+		expect(db.memories.size).toBe(0)
+		expect(
+			(await verifyMemoryCandidate({ ...base, candidate })).relatedMemories[0]
+				?.memory.id,
+		).toBe(memoryId)
+		expect(
+			(
+				await surfaceRelevantMemories({
+					...base,
+					query: 'Linear',
+					conversationId: 'chat',
+				})
+			).memories[0]?.id,
+		).toBe(memoryId)
+		expect(
+			(
+				await searchMemoryRecords({
+					...base,
+					query: 'Linear',
+					conversationId: 'chat',
+				})
+			).matches,
+		).toHaveLength(0)
+		expect(
+			(await searchMemoryRecords({ ...base, query: 'Project' })).matches[0]
+				?.readOnly,
+		).toBe(true)
+		await expect(
+			deleteMemory({ ...base, memoryId: 'project', force: true }),
+		).rejects.toThrow('Obsidian')
+		await expect(
+			upsertMemory({ ...base, ...candidate, memoryId: 'project' }),
+		).rejects.toThrow('Obsidian')
+		expect(
+			await getMemory({
+				...base,
+				userId: ownerIdFromStored('other'),
+				memoryId,
+			}),
+		).toBeNull()
+		await upsertMemory({ ...base, ...candidate, memoryId, summary: 'Updated' })
+		expect((await getMemory({ ...base, memoryId }))?.summary).toBe('Updated')
+		await deleteMemory({ ...base, memoryId })
+		expect(await getMemory({ ...base, memoryId })).toBeNull()
+		expect(
+			(await getMemory({ ...base, memoryId, includeDeleted: true }))?.status,
+		).toBe('deleted')
+		await deleteMemory({ ...base, memoryId, force: true })
+		expect(
+			await getMemory({ ...base, memoryId, includeDeleted: true }),
+		).toBeNull()
+		expect(db.memories.size).toBe(0)
+		expect(db.suppressions.size).toBe(0)
+	} finally {
+		await vault.close()
+		rmSync(root, { recursive: true, force: true })
+	}
+})
+
 test('force deletion removes an already soft-deleted memory only for its authorized owner', async () => {
 	const testDb = createMemoryTestDb()
 	const base = { env: env(testDb.db), userId: ownerIdFromStored('owner') }
