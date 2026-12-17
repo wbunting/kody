@@ -9,6 +9,7 @@ need.
 - [Checks](./checks.md) — Husky hooks, `npm run validate`, and test commands
 - [Authoring D1 migrations](./migrations.md)
 - [Seed test account](./seeding.md)
+- [Self-hosted package storage (fork)](./selfhost-artifacts.md)
 - [PR preview deployments](./preview-deploys.md)
 - [Documentation principles](../documentation.md) — how contributor and usage
   docs stay current

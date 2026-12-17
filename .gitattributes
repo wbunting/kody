@@ -4,3 +4,6 @@ packages/worker/migrations/*.sql text eol=lf
 
 # PDF cross-reference entries contain required trailing spaces.
 *.pdf binary
+
+# Unified diff context lines carry a leading space, including before tabs.
+tools/selfhost-serve-mock-bindings.patch whitespace=-blank-at-eol,-space-before-tab

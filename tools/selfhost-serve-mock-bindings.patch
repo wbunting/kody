@@ -1,0 +1,32 @@
+diff --git a/selfhost-serve.mjs b/selfhost-serve.mjs
+--- a/selfhost-serve.mjs
++++ b/selfhost-serve.mjs
+@@ -10,6 +10,7 @@
+ const { Miniflare, Log, LogLevel, convertV4MiniflareOptions } =
+ 	wranglerRequire('miniflare')
+ import { unstable_getMiniflareWorkerOptions as getOptions } from 'wrangler'
++import { selfhostMockBindings } from './tools/selfhost-mock-bindings.ts'
+ 
+ const root = path.dirname(fileURLToPath(import.meta.url))
+ process.chdir(root)
+@@ -23,8 +24,8 @@
+ )
+ const origin = process.env.APP_BASE_URL ?? `http://127.0.0.1:${port}`
+ const token = randomBytes(32).toString('hex')
+-const mockToken = process.env.KODY_CLOUDFLARE_MOCK_TOKEN
+-if (!mockToken) throw new Error('KODY_CLOUDFLARE_MOCK_TOKEN missing')
++const mockToken = process.env.KODY_CLOUDFLARE_MOCK_TOKEN ?? ''
++const mockBindings = selfhostMockBindings(mockPort, mockToken)
+ const commitSha = readFileSync('SOURCE_COMMIT', 'utf8').trim()
+ 
+ const proxyPath = '/__kody-dev/cimd'
+@@ -146,8 +147,7 @@
+ 		name === 'kody-platform'
+ 	) {
+ 		Object.assign(options.bindings, {
+-			CLOUDFLARE_API_BASE_URL: `http://127.0.0.1:${mockPort}`,
+-			CLOUDFLARE_API_TOKEN: mockToken,
++			...mockBindings,
+ 			KODY_DEV_CIMD_PROXY_URL: `http://127.0.0.1:${helperPort}${proxyPath}`,
+ 			KODY_DEV_CIMD_PROXY_TOKEN: token,
+ 		})
