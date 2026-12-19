@@ -59800,6 +59800,97 @@ export const capabilityManifest = {
 					"outputTypeDefinition": "type McpServerRefreshOutput = {\n\tid: string\n\tname: string\n\tstate: string\n\ttoolCount: number\n\terror: string | null\n}"
 				},
 				{
+					"name": "mcpServerResultRead",
+					"domain": "mcpServers",
+					"description": "Read a bounded slice of a saved large MCP tool result without replaying the tool. Use server and handle from _kodyLargeResult, then follow nextOffset. Offsets and lengths are UTF-16 code units; concatenate text slices to recover the original JSON. Handles expire after one hour and may be evicted by newer results.",
+					"keywords": [
+						"mcp",
+						"result",
+						"large",
+						"saved",
+						"slice",
+						"read",
+						"handle"
+					],
+					"readOnly": true,
+					"idempotent": true,
+					"destructive": false,
+					"orgPermission": "integration:use",
+					"contextRuns": "allow",
+					"requiresLivePerson": "never",
+					"source": "builtin",
+					"inputSchema": {
+						"$schema": "https://json-schema.org/draft/2020-12/schema",
+						"type": "object",
+						"properties": {
+							"server": {
+								"type": "string",
+								"minLength": 1
+							},
+							"handle": {
+								"type": "string",
+								"format": "uuid",
+								"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+							},
+							"offset": {
+								"default": 0,
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991
+							},
+							"length": {
+								"default": 16384,
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 16384
+							}
+						},
+						"required": [
+							"server",
+							"handle"
+						],
+						"additionalProperties": false
+					},
+					"outputSchema": {
+						"$schema": "https://json-schema.org/draft/2020-12/schema",
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "string"
+							},
+							"offset": {
+								"type": "number"
+							},
+							"nextOffset": {
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"totalChars": {
+								"type": "number"
+							},
+							"bytes": {
+								"type": "number"
+							},
+							"expiresAt": {
+								"type": "number"
+							}
+						},
+						"required": [
+							"text",
+							"offset",
+							"nextOffset",
+							"totalChars",
+							"bytes",
+							"expiresAt"
+						],
+						"additionalProperties": false
+					},
+					"inputTypeDefinition": "type McpServerResultReadInput = {\n\tserver: string\n\thandle: string\n\toffset?: number\n\tlength?: number\n}",
+					"outputTypeDefinition": "type McpServerResultReadOutput = {\n\ttext: string\n\toffset: number\n\tnextOffset: number | null\n\ttotalChars: number\n\tbytes: number\n\texpiresAt: number\n}"
+				},
+				{
 					"name": "mcpServerRemove",
 					"domain": "mcpServers",
 					"description": "Remove a saved MCP server: disconnects it, deletes stored OAuth tokens and client registrations, and removes its kody.mcp capabilities.",

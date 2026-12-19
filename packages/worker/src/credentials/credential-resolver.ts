@@ -22,6 +22,7 @@ import type { ResolvedProviderSecret } from '#mcp/secrets/secret-providers/types
 import type { ResolvedSecret } from '#mcp/secrets/service.ts'
 import type { SecretScope } from '#mcp/secrets/types.ts'
 import type { StorageContext } from '#mcp/storage.ts'
+import type { McpResultSlice } from '#worker/mcp-client/large-result.ts'
 import type { CredentialAuditSubject } from './credential-resolution-audit.ts'
 import {
 	credentialResource,
@@ -272,6 +273,11 @@ export type ResolvedPackageSecretMount = {
 }
 
 export type McpServerConnection = {
+	readResult(input: {
+		handle: string
+		offset: number
+		length: number
+	}): Promise<McpResultSlice>
 	callTool(input: {
 		toolName: string
 		args: Record<string, unknown>

@@ -133,6 +133,12 @@ import type {
 	McpServerToolDescriptor,
 } from './types.ts'
 import { reportHandledError } from '#worker/outbound/typed-failure.ts'
+import {
+	prepareMcpResult,
+	type McpResultReadInput,
+	type McpResultSlice,
+} from './large-result.ts'
+import { McpLargeResultStore } from './large-result-store.ts'
 
 const mcpClientVersion = '1.0.0'
 const connectionSettleTimeoutMs = 8_000
@@ -796,6 +802,7 @@ class McpClientHubBase extends DurableObject<Env> {
 		await this.ensureRestored()
 		return this.serializeServerOperation(input.serverId, async () => {
 			await this.manager.removeServer(input.serverId)
+			new McpLargeResultStore(this.ctx.storage).removeServer(input.serverId)
 			this.lastDiscoverErrors.delete(input.serverId)
 			this.tokenPresence.delete(input.serverId)
 			this.connectErrors.delete(input.serverId)
@@ -2098,10 +2105,15 @@ class McpClientHubBase extends DurableObject<Env> {
 		}
 	}
 
+	async readToolResult(input: McpResultReadInput): Promise<McpResultSlice> {
+		return new McpLargeResultStore(this.ctx.storage).read(input)
+	}
+
 	async callTool(input: {
 		serverId: string
 		toolName: string
 		args: Record<string, unknown>
+		packageId?: string | null
 	}): Promise<CallToolResult> {
 		await this.ensureRestored()
 		await this.manager.waitForConnections({
@@ -2122,11 +2134,19 @@ class McpClientHubBase extends DurableObject<Env> {
 				`MCP server "${input.serverId}" is not ready (state: ${state}).`,
 			)
 		}
-		return (await this.manager.callTool({
+		const result = (await this.manager.callTool({
 			serverId: input.serverId,
 			name: input.toolName,
 			arguments: input.args,
 		})) as CallToolResult
+		return prepareMcpResult({
+			result,
+			serverId: input.serverId,
+			packageId: input.packageId ?? null,
+			store: {
+				save: (value) => new McpLargeResultStore(this.ctx.storage).save(value),
+			},
+		})
 	}
 
 	async peekConnectionEvents(): Promise<Array<McpServerConnectionEvent>> {
