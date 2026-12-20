@@ -7,7 +7,7 @@ import type {
 	VaultRow,
 } from '../../packages/shared/src/obsidian-memory.ts'
 
-export const folder = '08 - Agent/Memories'
+const folder = '08 - Agent/Memories'
 const start = '<!-- kody:details -->'
 const end = '<!-- /kody:details -->'
 const header = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/
